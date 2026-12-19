@@ -165,8 +165,16 @@ export default function Dashboard() {
       return;
     }
 
+    let id: string;
+    try {
+      id = crypto.randomUUID();
+    } catch {
+      setFormError("Unable to create a platform in this browser. Open the app over HTTPS and try again.");
+      return;
+    }
+
     const platform: Platform = {
-      id: crypto.randomUUID(),
+      id,
       name: hostname,
       instances: normalizedInstances as string[],
       healthUrls,
