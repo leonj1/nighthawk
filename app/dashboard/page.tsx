@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { dashboardDetails, daysSinceOutage, sortDashboardPlatforms, statusLabels, type DashboardSort, type Platform } from "../lib/status";
 
@@ -39,6 +39,44 @@ function instanceUrlFromInput(value: string) {
   } catch {
     return null;
   }
+}
+
+const focusableSelector = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex=\"-1\"])",
+].join(", ");
+
+function focusableElements(container: HTMLElement) {
+  return Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+    (element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.tabIndex >= 0,
+  );
+}
+
+function trapFocus(container: HTMLElement, activeElement: Element | null, shiftKey: boolean) {
+  const focusable = focusableElements(container);
+  if (!focusable.length) {
+    container.focus();
+    return true;
+  }
+
+  const currentIndex = activeElement ? focusable.indexOf(activeElement as HTMLElement) : -1;
+  if (shiftKey) {
+    if (currentIndex <= 0) {
+      focusable[focusable.length - 1].focus();
+      return true;
+    }
+    return false;
+  }
+
+  if (currentIndex === -1 || currentIndex === focusable.length - 1) {
+    focusable[0].focus();
+    return true;
+  }
+  return false;
 }
 
 function PlatformCard({ platform, now }: { platform: Platform; now: number }) {
@@ -94,6 +132,13 @@ export default function Dashboard() {
   const [formError, setFormError] = useState("");
   const [sort, setSort] = useState<DashboardSort>("status");
   const [platformFilter, setPlatformFilter] = useState("");
+  const dialogRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement>(null);
+
+  const openDialog = (opener: HTMLElement) => {
+    openerRef.current = opener;
+    setIsDialogOpen(true);
+  };
 
   const closeDialog = () => {
     setIsDialogOpen(false);
@@ -101,6 +146,7 @@ export default function Dashboard() {
     setInstances([""]);
     setHealthPaths([""]);
     setFormError("");
+    openerRef.current?.focus();
   };
 
   useEffect(() => {
@@ -108,14 +154,21 @@ export default function Dashboard() {
       return;
     }
 
-    const closeOnEscape = (event: KeyboardEvent) => {
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         closeDialog();
+        return;
+      }
+
+      if (event.key === "Tab" && dialogRef.current) {
+        if (trapFocus(dialogRef.current, document.activeElement, event.shiftKey)) {
+          event.preventDefault();
+        }
       }
     };
 
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", handleDialogKeyDown);
+    return () => window.removeEventListener("keydown", handleDialogKeyDown);
   }, [isDialogOpen]);
 
   const updateInstance = (index: number, value: string) => {
@@ -194,7 +247,7 @@ export default function Dashboard() {
           <span className="dashboard-brand-mark" aria-hidden="true">N</span>
           <span>Nighthawk</span>
         </Link>
-        <button className="create-platform-button" onClick={() => setIsDialogOpen(true)} type="button">
+        <button className="create-platform-button" onClick={(event) => openDialog(event.currentTarget)} type="button">
           <span aria-hidden="true">+</span>
           Create platform
         </button>
@@ -260,7 +313,9 @@ export default function Dashboard() {
             aria-labelledby="create-platform-heading"
             aria-modal="true"
             className="platform-dialog"
+            ref={dialogRef}
             role="dialog"
+            tabIndex={-1}
           >
             <div className="dialog-heading">
               <div>
