@@ -567,15 +567,21 @@ h1 {
   align-items: center;
   display: grid;
   gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.instance-field:has(.remove-instance-button) {
   grid-template-columns: minmax(0, 1fr) 28px;
 }
 
-.instance-field:only-child {
-  grid-template-columns: minmax(0, 1fr);
+.instance-field input {
+  grid-column: 1;
 }
 
 .remove-instance-button {
   font-size: 22px;
+  grid-column: 2;
+  grid-row: 1 / span 2;
   padding: 0;
 }
 
