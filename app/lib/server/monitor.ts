@@ -1,5 +1,5 @@
 import type { Platform } from "../status.ts";
-import { healthUrl } from "../health-url.ts";
+import { healthUrl, redactUrlQuery } from "../health-url.ts";
 import { probe } from "./probe.ts";
 import { PlatformStore } from "./storage.ts";
 
@@ -68,7 +68,15 @@ function monitor() {
 }
 export async function startMonitor() { monitor().start(); }
 export async function tick() { await monitor().tick(); }
-export async function getPlatforms() { await startMonitor(); return monitor().store.list(); }
+function publicPlatform(platform: Platform): Platform {
+  if (!platform.healthUrls) return platform;
+  return {
+    ...platform,
+    healthUrls: Object.fromEntries(Object.entries(platform.healthUrls)
+      .map(([instance, endpoint]) => [instance, redactUrlQuery(endpoint)])),
+  };
+}
+export async function getPlatforms() { await startMonitor(); return monitor().store.list().map(publicPlatform); }
 
 export function validatePlatform(value: unknown): Platform {
   const input = value as Platform;
@@ -99,7 +107,7 @@ export async function addPlatforms(inputs: unknown[]) {
   const additions = inputs.map(validatePlatform);
   await startMonitor();
   monitor().store.add(additions);
-  return monitor().store.list();
+  return monitor().store.list().map(publicPlatform);
 }
 
 export async function deletePlatform(platformId: string) {

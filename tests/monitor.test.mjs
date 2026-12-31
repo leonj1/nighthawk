@@ -4,7 +4,7 @@ import http from "node:http";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
-import { healthUrl } from "../app/lib/health-url.ts";
+import { healthUrl, redactUrlQuery } from "../app/lib/health-url.ts";
 import { probe, publicAddress } from "../app/lib/server/probe.ts";
 
 test("health endpoints support paths, full URLs and existing instance URLs", () => {
@@ -13,6 +13,14 @@ test("health endpoints support paths, full URLs and existing instance URLs", () 
   assert.equal(healthUrl("https://example.com/app"), "https://example.com/app");
   assert.throws(() => healthUrl("https://example.com", "file:///secret"));
   assert.throws(() => healthUrl("https://user:password@example.com"));
+});
+
+test("health-check query values are redacted for display", () => {
+  assert.equal(redactUrlQuery("https://status.example.com/ready?deep=1&token=secret"),
+    "https://status.example.com/ready?deep=REDACTED&token=REDACTED");
+  assert.equal(redactUrlQuery("https://status.example.com/ready?token=a&token=b&mode=full"),
+    "https://status.example.com/ready?token=REDACTED&mode=REDACTED");
+  assert.equal(redactUrlQuery("https://example.com/health"), "https://example.com/health");
 });
 
 test("probes refuse private and metadata addresses", async () => {
