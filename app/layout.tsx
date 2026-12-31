@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Nighthawk",
-  description: "Sign in to Nighthawk.",
+  description: "Monitor platform status with Nighthawk.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
