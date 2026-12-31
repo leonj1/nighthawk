@@ -53,6 +53,33 @@ test("API creates, imports and lists durable entities with the existing response
   }
 });
 
+test("API reports a platform name conflict and keeps existing instances", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-conflict-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  const request = (inputs) => new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify(inputs) });
+  try {
+    const existing = { id: "server-id", name: "qa-blue.test", instances: ["https://server.example.com"] };
+    assert.equal((await POST(request([existing]))).status, 200);
+    const legacy = { id: "legacy-id", name: "qa-blue.test", instances: ["https://legacy.example.com"] };
+    const conflict = await POST(request([legacy]));
+    assert.equal(conflict.status, 409);
+    assert.match((await conflict.json()).error, /qa-blue\.test.*already exists/);
+    const listed = await (await GET()).json(); globalThis.nighthawkMonitor.stop();
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, "server-id");
+    assert.deepEqual(listed[0].instances, ["https://server.example.com/"]);
+    assert.equal((await POST(request([existing]))).status, 200);
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API deletes instances and cascades platform deletion", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;

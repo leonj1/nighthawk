@@ -108,6 +108,13 @@ function validateLegacy(value: unknown): Platform[] {
   return value;
 }
 
+export class PlatformNameConflictError extends Error {
+  constructor(name: string) {
+    super(`A platform named "${name}" already exists.`);
+    this.name = "PlatformNameConflictError";
+  }
+}
+
 export class PlatformStore {
   private db: DatabaseSync;
   readonly filename: string;
@@ -253,7 +260,11 @@ export class PlatformStore {
   add(platforms: Platform[]) {
     this.transaction(() => {
       for (const p of platforms) {
-        if (this.db.prepare("SELECT 1 FROM platforms WHERE id = ? OR name = ?").get(p.id, p.name)) continue;
+        // Re-importing the same browser platform by ID is an idempotent no-op,
+        // but a different platform claiming an existing name is a conflict that
+        // must not be silently discarded before the browser copy is cleared.
+        if (this.db.prepare("SELECT 1 FROM platforms WHERE id = ?").get(p.id)) continue;
+        if (this.db.prepare("SELECT 1 FROM platforms WHERE name = ?").get(p.name)) throw new PlatformNameConflictError(p.name);
         if (Number(this.db.prepare("SELECT COUNT(*) AS count FROM platforms").get()!.count) >= 100) throw new Error("The limit is 100 platforms.");
         const position = Number(this.db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS position FROM platforms").get()!.position);
         this.insert(p, position);
