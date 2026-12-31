@@ -82,8 +82,17 @@ export function validatePlatform(value: unknown): Platform {
     return healthUrl(instance);
   });
   if (new Set(instances).size !== instances.length) throw new Error("Each instance URL must be unique.");
+  const rawHealthUrls: unknown = input.healthUrls;
+  if (rawHealthUrls !== undefined && (!rawHealthUrls || typeof rawHealthUrls !== "object" || Array.isArray(rawHealthUrls))) {
+    throw new Error("healthUrls must be an object keyed by instance URL.");
+  }
+  const healthUrlMap = rawHealthUrls as Record<string, unknown> | undefined;
+  if (healthUrlMap && Object.keys(healthUrlMap).some((url) => !input.instances.includes(url))) {
+    throw new Error("Invalid health-check URL map: keys must match the provided instance URLs.");
+  }
   const healthUrls = Object.fromEntries(instances.map((instance, index) => {
-    const endpoint = input.healthUrls?.[input.instances[index]] ?? "";
+    const key = input.instances[index];
+    const endpoint = healthUrlMap && Object.hasOwn(healthUrlMap, key) ? healthUrlMap[key] : "";
     if (typeof endpoint !== "string" || endpoint.length > 2048) throw new Error("Invalid health-check URL.");
     return [instance, healthUrl(instance, endpoint)];
   }));
