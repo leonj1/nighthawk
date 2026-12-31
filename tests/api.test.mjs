@@ -7,6 +7,33 @@ import { Monitor } from "../app/lib/server/monitor.ts";
 import { PlatformStore } from "../app/lib/server/storage.ts";
 import { DELETE, GET, POST } from "../app/api/platforms/route.ts";
 
+test("API rejects health-check destinations disallowed by monitoring policy before saving", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-policy-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  const request = (input) => new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify([input]) });
+  try {
+    const cases = [
+      { id: "loopback", name: "127.0.0.1", instances: ["http://127.0.0.1"], healthUrls: { "http://127.0.0.1": "/health" } },
+      { id: "localhost", name: "localhost", instances: ["http://localhost:3000"], healthUrls: { "http://localhost:3000": "/health" } },
+      { id: "private-health", name: "example.com", instances: ["https://example.com"], healthUrls: { "https://example.com": "http://10.0.0.1/health" } },
+    ];
+    for (const input of cases) {
+      const response = await POST(request(input));
+      assert.equal(response.status, 400, input.id);
+      assert.match((await response.json()).error, /public internet address/i, input.id);
+    }
+    assert.deepEqual(await (await GET()).json(), [], "blocked destinations must not be saved");
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API creates, imports and lists durable entities with the existing response shape; unsaved writes fail", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;
