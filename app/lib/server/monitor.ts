@@ -111,3 +111,13 @@ export async function deleteInstance(platformId: string, instanceUrl: string) {
   await startMonitor();
   return monitor().store.deleteInstance(platformId, instanceUrl);
 }
+
+export async function addInstance(platformId: string, instance: string, healthPath = "") {
+  if (typeof platformId !== "string" || !platformId || platformId.length > 100) throw new Error("Platform ID is required.");
+  if (typeof instance !== "string" || !instance.trim() || instance.length > 2048) throw new Error("Enter a valid URL or hostname for the instance.");
+  if (typeof healthPath !== "string" || healthPath.length > 2048) throw new Error("Invalid health-check URL.");
+  const normalized = healthUrl(instance);
+  const endpoint = healthUrl(normalized, healthPath);
+  await startMonitor();
+  return monitor().store.addInstance(platformId, normalized, endpoint, new Date().toISOString());
+}

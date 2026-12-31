@@ -273,6 +273,24 @@ export class PlatformStore {
     });
   }
 
+  addInstance(platformId: string, instanceUrl: string, endpoint: string, createdAt: string): boolean {
+    return this.transaction(() => {
+      if (!this.db.prepare("SELECT 1 FROM platforms WHERE id = ?").get(platformId)) return false;
+      if (this.db.prepare("SELECT 1 FROM instances WHERE platform_id = ? AND url = ?").get(platformId, instanceUrl)) {
+        throw new Error("That instance already exists on this platform.");
+      }
+      if (Number(this.db.prepare("SELECT COUNT(*) AS count FROM instances WHERE platform_id = ?").get(platformId)!.count) >= 50) {
+        throw new Error("The limit is 50 instances per platform.");
+      }
+      const position = Number(this.db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS position FROM instances WHERE platform_id = ?").get(platformId)!.position);
+      const id = randomUUID();
+      this.db.prepare("INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?)").run(id, platformId, instanceUrl, endpoint, createdAt, position);
+      this.db.prepare("INSERT INTO instance_state_changes(instance_id, status, timestamp) VALUES (?, 'unknown', ?)").run(id, createdAt);
+      this.db.prepare("UPDATE platforms SET revision = revision + 1 WHERE id = ?").run(platformId);
+      return true;
+    });
+  }
+
   revision(platformId: string): number {
     const row = this.db.prepare("SELECT revision FROM platforms WHERE id = ?").get(platformId);
     if (!row) throw new Error("Platform does not exist.");

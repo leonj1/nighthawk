@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { deleteInstance, deletePlatform, usePlatforms } from "../lib/use-platforms";
+import { type FormEvent, useEffect, useState } from "react";
+import { addInstance, deleteInstance, deletePlatform, usePlatforms } from "../lib/use-platforms";
 import { relativeCheckTime } from "../lib/check-time";
 import { uptimeSummary } from "../lib/uptime";
 
@@ -52,6 +52,11 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
   const [deleteError, setDeleteError] = useState("");
   const [deletingUrl, setDeletingUrl] = useState("");
   const [deletingPlatform, setDeletingPlatform] = useState(false);
+  const [addError, setAddError] = useState("");
+  const [addingInstance, setAddingInstance] = useState(false);
+  const [newInstanceUrl, setNewInstanceUrl] = useState("");
+  const [newHealthPath, setNewHealthPath] = useState("");
+  const [showAddForm, setShowAddForm] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     setNow(Date.now());
@@ -78,8 +83,55 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
     ) : <span key={index}>Time unavailable</span>;
   });
 
+  const addReplacementInstance = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!platform.id) {
+      setAddError("Platform not found.");
+      return;
+    }
+    setAddingInstance(true);
+    setAddError("");
+    try {
+      setPlatforms(await addInstance(platform.id, newInstanceUrl, newHealthPath));
+      setNewInstanceUrl("");
+      setNewHealthPath("");
+      setShowAddForm(false);
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : "Unable to add instance.");
+    } finally { setAddingInstance(false); }
+  };
+
+  const addInstanceForm = (
+    <form className="add-instance-form" onSubmit={addReplacementInstance}>
+      <label htmlFor="new-instance-url">Instance URL or hostname</label>
+      <input
+        id="new-instance-url"
+        onChange={(event) => setNewInstanceUrl(event.target.value)}
+        placeholder="us-east.example.com"
+        type="text"
+        value={newInstanceUrl}
+      />
+      <label htmlFor="new-instance-health">Health-check URL or path (optional)</label>
+      <input
+        id="new-instance-health"
+        onChange={(event) => setNewHealthPath(event.target.value)}
+        placeholder="/health (optional)"
+        type="text"
+        value={newHealthPath}
+      />
+      {addError ? <p className="form-error" role="alert">{addError}</p> : null}
+      <button className="submit-instance-button" disabled={addingInstance || !platform.id} type="submit">
+        {addingInstance ? "Adding…" : "Add instance"}
+      </button>
+    </form>
+  );
+
   const removeInstance = async (instanceUrl: string) => {
-    if (!window.confirm(`Delete instance ${instanceUrl}? This cannot be undone.`)) return;
+    const isLastInstance = platform.instances.length === 1;
+    const confirmation = isLastInstance
+      ? `Delete the last instance ${instanceUrl}? Monitoring for ${platform.name} will stop until you add another instance. This cannot be undone.`
+      : `Delete instance ${instanceUrl}? This cannot be undone.`;
+    if (!window.confirm(confirmation)) return;
     setDeletingUrl(instanceUrl);
     setDeleteError("");
     try {
@@ -132,7 +184,14 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
       </section>
 
       <section className="instances-panel" aria-labelledby="instances-heading">
-        <h2 id="instances-heading">Instances</h2>
+        <div className="instances-heading-row">
+          <h2 id="instances-heading">Instances</h2>
+          {instances.length ? (
+            <button className="add-instance-button" onClick={() => setShowAddForm((open) => !open)} type="button">
+              {showAddForm ? "Cancel add instance" : "Add instance"}
+            </button>
+          ) : null}
+        </div>
         <p className="status-note">State changes, newest first. Repeated results keep the same box.</p>
         <p className="status-note">Uptime is the share of checks that succeeded in the last 30 days. Unknown results are not counted.</p>
         {instances.length ? (
@@ -164,10 +223,16 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
           </div>
         ) : (
           <div className="instances-empty-state">
-            <p>No instances have been added to this platform.</p>
+            <p>No instances have been added to this platform. Monitoring is paused until you add one.</p>
+            {addInstanceForm}
             <Link href="/dashboard">Back to platforms</Link>
           </div>
         )}
+        {instances.length > 0 && showAddForm ? (
+          <div className="instances-empty-state add-instance-panel">
+            {addInstanceForm}
+          </div>
+        ) : null}
       </section>
     </main>
   );
