@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/clean-standalone-env.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:bdd": "node --experimental-strip-types node_modules/@cucumber/cucumber/bin/cucumber.js \"tests/features/*.feature\" --import \"tests/features/steps/*.mjs\"",

@@ -23,6 +23,12 @@ When the operator adds separate `dev` or `prod` Railway environments, manually
 run the same workflow with that environment selected and verify the returned
 domain. Railway tracks the repository's default branch for later deployments.
 
+## Runtime configuration and secrets
+
+Local `.env*` files are excluded from the Docker build context and removed from
+the standalone build output. Do not bake credentials into the image; configure
+deployment secrets as runtime environment variables on the running service.
+
 ## Live monitoring
 
 The Node server checks every configured instance every 10 seconds, including

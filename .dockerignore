@@ -7,6 +7,10 @@ node_modules
 npm-debug.log*
 README.md
 
+# Local environment files are supplied at runtime, never baked into images.
+.env*
+**/.env*
+
 .npm-cache
 data
 .*-test-*
