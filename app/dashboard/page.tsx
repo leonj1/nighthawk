@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
-import { dashboardDetails, daysSinceOutage, sortDashboardPlatforms, statusLabels, type DashboardSort, type Platform } from "../lib/status";
+import { dashboardDetails, daysSinceOutage, maxInstancesPerPlatform, sortDashboardPlatforms, statusLabels, type DashboardSort, type Platform } from "../lib/status";
 
 import { usePlatforms, savePlatforms } from "../lib/use-platforms";
 import { healthUrl } from "../lib/health-url";
@@ -131,6 +131,14 @@ export default function Dashboard() {
     setInstances((current) => current.filter((_, instanceIndex) => instanceIndex !== index));
   };
 
+  const addInstance = () => {
+    if (instances.length >= maxInstancesPerPlatform) {
+      return;
+    }
+    setInstances((current) => current.length >= maxInstancesPerPlatform ? current : [...current, ""]);
+    setHealthPaths((current) => current.length >= maxInstancesPerPlatform ? current : [...current, ""]);
+  };
+
   const createPlatform = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -139,6 +147,11 @@ export default function Dashboard() {
 
     if (!hostname) {
       setFormError("Enter a valid platform domain, such as example.com.");
+      return;
+    }
+
+    if (instances.length > maxInstancesPerPlatform) {
+      setFormError(`A platform can have at most ${maxInstancesPerPlatform} instances.`);
       return;
     }
 
@@ -290,13 +303,16 @@ export default function Dashboard() {
                 <label htmlFor="instance-0">Instances</label>
                 <button
                   className="add-instance-button"
-                  onClick={() => { setInstances((current) => [...current, ""]); setHealthPaths((current) => [...current, ""]); }}
+                  disabled={instances.length >= maxInstancesPerPlatform}
+                  onClick={addInstance}
                   type="button"
                 >
                   + Add instance
                 </button>
               </div>
-              <p className="field-hint">Add each deployment URL and an optional health-check path or full URL. Leave blank to check the deployment URL.</p>
+              <p className="field-hint">
+                {maxInstancesPerPlatform}-instance maximum. Add each deployment URL and an optional health-check path or full URL. Leave blank to check the deployment URL.
+              </p>
 
               <div className="instance-fields">
                 {instances.map((instance, index) => (
