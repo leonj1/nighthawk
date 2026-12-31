@@ -5,7 +5,7 @@ export type DashboardHealth = CheckStatus | "partial";
 export type DashboardStatus = DashboardHealth | "warning";
 export type PlatformState = { status: CheckStatus; timestamp: string | null };
 export type InstanceState = { status: "healthy" | "warning" | "unknown"; timestamp: string | null };
-export type UptimeSample = { good: number; samples: number; firstSampleAt: string; lastSampleAt: string };
+export type UptimeSample = { good: number; samples: number; firstSampleAt: string; lastSampleAt: string; observedDays: number };
 
 export type Platform = {
   id: string;

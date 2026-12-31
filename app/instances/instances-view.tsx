@@ -134,7 +134,7 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
       <section className="instances-panel" aria-labelledby="instances-heading">
         <h2 id="instances-heading">Instances</h2>
         <p className="status-note">State changes, newest first. Repeated results keep the same box.</p>
-        <p className="status-note">Uptime is the share of checks that succeeded in the last 30 days. Unknown results are not counted.</p>
+        <p className="status-note">Uptime is the share of checks that succeeded in the last 30 days. Unknown results are not counted. Coverage counts days with at least one check.</p>
         {instances.length ? (
           <div className="instances-overview">
             <div className="instance-columns">

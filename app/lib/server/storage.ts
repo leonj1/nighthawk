@@ -178,11 +178,13 @@ export class PlatformStore {
 
   private sample(table: "instance_check_buckets" | "platform_check_buckets", key: string, id: string, cutoff: string): UptimeSample | undefined {
     const row = this.db.prepare(`SELECT SUM(good) AS good, SUM(total) AS samples,
-      MIN(first_checked_at) AS firstSampleAt, MAX(last_checked_at) AS lastSampleAt
+      MIN(first_checked_at) AS firstSampleAt, MAX(last_checked_at) AS lastSampleAt,
+      COUNT(DISTINCT substr(bucket, 1, 10)) AS observedDays
       FROM ${table} WHERE ${key} = ? AND last_checked_at >= ?`).get(id, cutoff);
     return row?.samples === null ? undefined : {
       good: Number(row!.good), samples: Number(row!.samples),
       firstSampleAt: String(row!.firstSampleAt), lastSampleAt: String(row!.lastSampleAt),
+      observedDays: Number(row!.observedDays),
     };
   }
 

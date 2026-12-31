@@ -33,7 +33,7 @@ function findSelect(node) {
 }
 
 test("dashboard sort menu switches the rendered platform cards between both SLA directions", () => {
-  const sample = (good) => ({ good, samples: 100, firstSampleAt: "2026-09-01T00:00:00Z", lastSampleAt: "2026-09-30T00:00:00Z" });
+  const sample = (good) => ({ good, samples: 100, observedDays: 30, firstSampleAt: "2026-09-01T00:00:00Z", lastSampleAt: "2026-09-30T00:00:00Z" });
   const platforms = [
     { id: "high", name: "high", instances: [], platformUptime: sample(100) },
     { id: "none", name: "none", instances: [] },

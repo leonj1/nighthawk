@@ -16,6 +16,12 @@ Feature: Rolling 30-day uptime
     And instance uptime coverage reads "over 3 of 30 days"
     And instance uptime is not provisional
 
+  Scenario: Days without checks are not counted as coverage
+    Given an instance observed on 2 days with checks 26 days ago and 2 days ago
+    Then instance uptime reads "100.00%"
+    And instance uptime coverage reads "over 2 of 30 days"
+    And dashboard uptime reads "2d"
+
   Scenario: An old instance is capped at the window
     Given an instance first checked 400 days ago with 258000 good checks out of 259200
     Then instance uptime reads "99.53%"

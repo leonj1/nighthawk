@@ -57,8 +57,11 @@ function dashboard(platform, now) {
   return renderToStaticMarkup(React.createElement(exports.default));
 }
 const text = (html, className) => html.match(new RegExp(`<p class="[^"]*${className}[^"]*"[^>]*>([^<]*)<`))?.[1] ?? "";
-const ageSample = (now, ageMs, good, samples) => ({ good, samples, firstSampleAt: new Date(now - ageMs).toISOString(), lastSampleAt: new Date(now).toISOString() });
 const days = 86_400_000;
+const ageSample = (now, ageMs, good, samples, observedDays = Math.max(1, Math.min(uptime.uptimeWindowDays, Math.ceil(ageMs / days)))) => ({
+  good, samples, observedDays,
+  firstSampleAt: new Date(now - ageMs).toISOString(), lastSampleAt: new Date(now).toISOString(),
+});
 Given("the uptime clock reads {string}", function (value) { this.now = Date.parse(value); });
 Given("a platform with no tallied checks", function () { this.platform = { id: "uptime", name: "Uptime", instances: [url] }; });
 Given(/^an instance first checked (\d+) days? ago with (\d+) good checks out of (\d+)(?: and (\d+) unknown results)?$/, function (age, good, samples, unknown) {
@@ -70,6 +73,15 @@ Given(/^an instance first checked (\d+) days? ago with (\d+) good checks out of 
 Given("an instance first checked 20 seconds ago with 2 good checks out of 2", function () {
   this.platform = { id: "uptime", name: "Uptime", instances: [url] };
   this.platform.uptime = { [url]: ageSample(this.now, 20_000, 2, 2) };
+  this.platform.platformUptime = this.platform.uptime[url];
+});
+Given("an instance observed on {int} days with checks 26 days ago and 2 days ago", function (observedDays) {
+  this.platform = { id: "uptime", name: "Uptime", instances: [url] };
+  this.platform.uptime = { [url]: {
+    good: 2, samples: 2, observedDays: Number(observedDays),
+    firstSampleAt: new Date(this.now - 26 * days).toISOString(),
+    lastSampleAt: new Date(this.now - 2 * days).toISOString(),
+  } };
   this.platform.platformUptime = this.platform.uptime[url];
 });
 Given("two instances where one succeeded 3 of 4 and the other succeeded 1 of 4, never both failing", function () {

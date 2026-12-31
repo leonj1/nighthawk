@@ -395,7 +395,7 @@ test("uptime survives three-run retention, excludes unknown, and persists", (t) 
   [true, true, false, true, true, true, null, true, false, true].forEach((r, i) => cycle(store, { [url]: r }, i * 10));
   const p = store.list(dayAt(1))[0]; const db = f.raw();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM check_runs").get().n, 3);
-  assert.deepEqual(p.uptime[url], { good: 7, samples: 9, firstSampleAt: time(0), lastSampleAt: time(90) });
+  assert.deepEqual(p.uptime[url], { good: 7, samples: 9, firstSampleAt: time(0), lastSampleAt: time(90), observedDays: 1 });
   assert.deepEqual(p.platformUptime, p.uptime[url]);
   assert.equal(bucketRows(db).length, 1);
   assert.deepEqual(f.reopen().list(dayAt(1)), [p]);
@@ -406,8 +406,8 @@ test("new instances use only their actual checks, with no padding", (t) => {
   for (let d = 0; d < 20; d++) cycleAt(store, { [url]: d !== 10 }, dayAt(d), "old");
   store.add([platform("new")]);
   for (let d = 17; d < 20; d++) cycleAt(store, { [url]: d !== 18 }, dayAt(d), "new");
-  assert.deepEqual(store.list(dayAt(20)).find((p) => p.id === "old").uptime[url], { good: 19, samples: 20, firstSampleAt: dayAt(0), lastSampleAt: dayAt(19) });
-  assert.deepEqual(store.list(dayAt(20)).find((p) => p.id === "new").uptime[url], { good: 2, samples: 3, firstSampleAt: dayAt(17), lastSampleAt: dayAt(19) });
+  assert.deepEqual(store.list(dayAt(20)).find((p) => p.id === "old").uptime[url], { good: 19, samples: 20, firstSampleAt: dayAt(0), lastSampleAt: dayAt(19), observedDays: 20 });
+  assert.deepEqual(store.list(dayAt(20)).find((p) => p.id === "new").uptime[url], { good: 2, samples: 3, firstSampleAt: dayAt(17), lastSampleAt: dayAt(19), observedDays: 3 });
   assert.equal(f.raw().prepare("SELECT COUNT(*) AS n FROM instance_check_buckets WHERE total = 0").get().n, 0);
 });
 
@@ -416,7 +416,7 @@ test("rolling reads exclude old buckets and writes prune them", (t) => {
   cycleAt(store, { [url]: false }, dayAt(0));
   cycleAt(store, { [url]: true }, dayAt(29, 86399));
   assert.equal(store.list(dayAt(30))[0].uptime[url].samples, 2);
-  assert.deepEqual(store.list(dayAt(31))[0].uptime[url], { good: 1, samples: 1, firstSampleAt: dayAt(29, 86399), lastSampleAt: dayAt(29, 86399) });
+  assert.deepEqual(store.list(dayAt(31))[0].uptime[url], { good: 1, samples: 1, firstSampleAt: dayAt(29, 86399), lastSampleAt: dayAt(29, 86399), observedDays: 1 });
   const db = f.raw(); assert.equal(bucketRows(db).length, 2);
   cycleAt(store, { [url]: true }, dayAt(31));
   assert.equal(bucketRows(db).length, 2);
@@ -426,7 +426,7 @@ test("rolling reads exclude old buckets and writes prune them", (t) => {
 test("a straddling hour is included whole until its last check exits the window", (t) => {
   const f = fixture(t); const store = f.open(); store.add([platform()]);
   cycleAt(store, { [url]: false }, dayAt(0)); cycleAt(store, { [url]: true }, dayAt(0, 3000));
-  assert.deepEqual(store.list(dayAt(30, 1500))[0].uptime[url], { good: 1, samples: 2, firstSampleAt: dayAt(0), lastSampleAt: dayAt(0, 3000) });
+  assert.deepEqual(store.list(dayAt(30, 1500))[0].uptime[url], { good: 1, samples: 2, firstSampleAt: dayAt(0), lastSampleAt: dayAt(0, 3000), observedDays: 1 });
   assert.equal(store.list(dayAt(30, 3001))[0].uptime, undefined);
 });
 
@@ -436,7 +436,7 @@ test("gaps and untimed or unknown results do not invent downtime", (t) => {
   cycleAt(store, { [url]: true, [second]: null }, dayAt(5));
   cycleAt(store, { [url]: true, [second]: true }, null);
   const p = store.list(dayAt(6))[0];
-  assert.deepEqual(p.uptime[url], { good: 2, samples: 2, firstSampleAt: dayAt(0), lastSampleAt: dayAt(5) });
+  assert.deepEqual(p.uptime[url], { good: 2, samples: 2, firstSampleAt: dayAt(0), lastSampleAt: dayAt(5), observedDays: 2 });
   assert.equal(p.uptime[second], undefined);
   assert.equal(bucketRows(f.raw()).length, 2);
   assert.equal(p.checkTimes[0], null);
@@ -446,8 +446,8 @@ test("platform uptime uses any healthy instance and skips all unknown cycles", (
   const f = fixture(t); const store = f.open(); store.add([platform("p", [url, second])]);
   [[true, false], [true, null], [false, null], [null, null], [false, false], [true, true]].forEach(([a, b], i) => cycle(store, { [url]: a, [second]: b }, i * 10));
   const p = store.list(dayAt(1))[0];
-  assert.deepEqual(p.platformUptime, { good: 3, samples: 5, firstSampleAt: time(0), lastSampleAt: time(50) });
-  assert.deepEqual(p.uptime[second], { good: 1, samples: 3, firstSampleAt: time(0), lastSampleAt: time(50) });
+  assert.deepEqual(p.platformUptime, { good: 3, samples: 5, firstSampleAt: time(0), lastSampleAt: time(50), observedDays: 1 });
+  assert.deepEqual(p.uptime[second], { good: 1, samples: 3, firstSampleAt: time(0), lastSampleAt: time(50), observedDays: 1 });
 });
 
 test("offsets normalize, out-of-order checks aggregate, and deleted platforms cascade", (t) => {
@@ -455,7 +455,7 @@ test("offsets normalize, out-of-order checks aggregate, and deleted platforms ca
   cycleAt(store, { [url]: true }, "2026-01-01T02:00:00+02:00");
   cycleAt(store, { [url]: false }, "2026-01-01T00:30:00.000Z");
   cycleAt(store, { [url]: true }, dayAt(1));
-  assert.deepEqual(store.list(dayAt(2))[0].uptime[url], { good: 2, samples: 3, firstSampleAt: dayAt(0), lastSampleAt: dayAt(1) });
+  assert.deepEqual(store.list(dayAt(2))[0].uptime[url], { good: 2, samples: 3, firstSampleAt: dayAt(0), lastSampleAt: dayAt(1), observedDays: 2 });
   const db = f.raw(); assert.equal(bucketRows(db).length, 2);
   db.prepare("DELETE FROM platforms WHERE id = 'p'").run();
   assert.equal(bucketRows(db).length, 0); assert.equal(bucketRows(db, "platform_check_buckets").length, 0);
@@ -468,7 +468,7 @@ test("v1 migration backfills only retained runs and rejects future schema", (t) 
   db.exec("ALTER TABLE check_results DROP COLUMN status; DROP TABLE instance_check_buckets; DROP TABLE platform_check_buckets; PRAGMA user_version = 1");
   const upgraded = f.reopen();
   assert.equal(db.prepare("PRAGMA user_version").get().user_version, 3);
-  assert.deepEqual(upgraded.list(dayAt(1))[0].uptime[url], { good: 2, samples: 3, firstSampleAt: time(10), lastSampleAt: time(30) });
+  assert.deepEqual(upgraded.list(dayAt(1))[0].uptime[url], { good: 2, samples: 3, firstSampleAt: time(10), lastSampleAt: time(30), observedDays: 1 });
   db.exec("PRAGMA user_version = 4");
   assert.throws(() => new PlatformStore(f.directory), /Unsupported SQLite schema/);
 });
@@ -506,7 +506,7 @@ test("legacy import tallies only timed known results", (t) => {
   const p = platform();
   p.checkedAt = time(20); p.checkTimes = [time(20), time(10), null]; p.checks = { [url]: [true, false, null] };
   const f = fixture(t, [p]); const store = f.open();
-  assert.deepEqual(store.list(dayAt(1))[0].uptime[url], { good: 1, samples: 2, firstSampleAt: time(10), lastSampleAt: time(20) });
+  assert.deepEqual(store.list(dayAt(1))[0].uptime[url], { good: 1, samples: 2, firstSampleAt: time(10), lastSampleAt: time(20), observedDays: 1 });
   const untimed = fixture(t, [{ id: "u", name: "u", instances: [url], checks: { [url]: [true, true, true] } }]);
   assert.equal(untimed.open().list(dayAt(1))[0].uptime, undefined);
 });
@@ -517,9 +517,21 @@ test("the injected monitor clock places hourly buckets and a timeout adds a fail
   const monitor = new Monitor(store, async () => n % 2 === 0, () => dayAt(0, n++ * 3600));
   for (let i = 0; i < 4; i++) await monitor.tick();
   assert.equal(bucketRows(f.raw()).length, 4);
-  assert.deepEqual(store.list(dayAt(1))[0].uptime[url], { good: 2, samples: 4, firstSampleAt: dayAt(0), lastSampleAt: dayAt(0, 10800) });
+  assert.deepEqual(store.list(dayAt(1))[0].uptime[url], { good: 2, samples: 4, firstSampleAt: dayAt(0), lastSampleAt: dayAt(0, 10800), observedDays: 1 });
   const slow = new Monitor(store, () => new Promise(() => {}), () => dayAt(0, 14400), 5);
   await slow.tick();
   assert.equal(store.list(dayAt(1))[0].uptime[url].samples, 5);
   assert.equal(store.list(dayAt(1))[0].uptime[url].good, 2);
+});
+
+test("legacy checks separated by empty days report only the observed coverage days", (t) => {
+  const now = Date.parse("2026-09-30T12:00:00.000Z");
+  const day = 86_400_000;
+  const recent = new Date(now - 2 * day).toISOString();
+  const older = new Date(now - 26 * day).toISOString();
+  const legacy = [{ id: "p", name: "p", instances: [url], checkedAt: recent, checkTimes: [recent, older], checks: { [url]: [true, true] } }];
+  const f = fixture(t, legacy);
+  const p = f.open().list(new Date(now).toISOString())[0];
+  assert.deepEqual(p.uptime[url], { good: 2, samples: 2, firstSampleAt: older, lastSampleAt: recent, observedDays: 2 });
+  assert.deepEqual(p.platformUptime, p.uptime[url]);
 });
