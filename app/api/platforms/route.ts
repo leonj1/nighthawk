@@ -14,7 +14,12 @@ export async function POST(request: Request) {
   try {
     const body = await request.text();
     if (body.length > 200_000) throw new Error("Request too large.");
-    const inputs = JSON.parse(body);
+    let inputs: unknown;
+    try {
+      inputs = JSON.parse(body);
+    } catch {
+      return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    }
     if (!Array.isArray(inputs) || inputs.length > 100) throw new Error("Invalid platforms.");
     return Response.json(await addPlatforms(inputs));
   } catch (error) {
