@@ -1,6 +1,17 @@
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import http from "node:http";
 import https from "node:https";
+
+export function publicHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost")) return false;
+  const family = isIP(host);
+  if (family === 4) return publicAddress(host);
+  // The probe only resolves IPv4 addresses, so IPv6 literals are unsupported.
+  if (family === 6) return false;
+  return true;
+}
 
 export function publicAddress(address: string): boolean {
   const parts = address.split(".").map(Number);
@@ -12,11 +23,14 @@ export function publicAddress(address: string): boolean {
     (a === 198 && (b === 18 || b === 19)));
 }
 
-export async function probe(target: string, signal: AbortSignal, redirects = 0): Promise<boolean> {
+// `null` means the destination is blocked by monitoring policy (a configuration
+// error), while `false` means an allowed destination failed its health check.
+export async function probe(target: string, signal: AbortSignal, redirects = 0): Promise<boolean | null> {
   const url = new URL(target);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+  if (!publicHostname(url.hostname)) return null;
   const addresses = await lookup(url.hostname, { all: true, family: 4 });
-  if (!addresses.length || addresses.some(({ address }) => !publicAddress(address))) return false;
+  if (!addresses.length || addresses.some(({ address }) => !publicAddress(address))) return null;
   const result = await new Promise<{ status: number; location?: string }>((resolve, reject) => {
     const request = (url.protocol === "https:" ? https : http).get(url, {
       signal,

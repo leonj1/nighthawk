@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { healthUrl } from "../app/lib/health-url.ts";
-import { probe, publicAddress } from "../app/lib/server/probe.ts";
+import { probe, publicAddress, publicHostname } from "../app/lib/server/probe.ts";
 
 test("health endpoints support paths, full URLs and existing instance URLs", () => {
   assert.equal(healthUrl("https://example.com/app", "/health"), "https://example.com/health");
@@ -15,29 +15,38 @@ test("health endpoints support paths, full URLs and existing instance URLs", () 
   assert.throws(() => healthUrl("https://user:password@example.com"));
 });
 
-test("probes refuse private and metadata addresses", async () => {
+test("probes classify private and metadata destinations as blocked, not failed", async () => {
   for (const address of ["127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1"]) {
     assert.equal(publicAddress(address), false);
   }
   assert.equal(publicAddress("8.8.8.8"), true);
-  assert.equal(await probe("http://127.0.0.1/health", AbortSignal.timeout(1000)), false);
+  for (const hostname of ["127.0.0.1", "localhost", "localhost.", "[::1]"]) {
+    assert.equal(publicHostname(hostname), false, hostname);
+  }
+  assert.equal(publicHostname("example.com"), true);
+  assert.equal(publicHostname("8.8.8.8"), true);
+  assert.equal(await probe("http://127.0.0.1/health", AbortSignal.timeout(1000)), null);
 });
 
 test("monitor imports instances, rejects invalid input, persists checks and bounds history", async () => {
   const directory = await mkdtemp(path.join(process.cwd(), ".monitor-test-"));
   process.env.NIGHTHAWK_DATA_DIR = directory;
-  const { addPlatforms, getPlatforms, tick, validatePlatform } = await import("../app/lib/server/monitor.ts");
+  const { addPlatforms, getPlatforms, tick, validatePlatform, Monitor } = await import("../app/lib/server/monitor.ts");
+  const { PlatformStore } = await import("../app/lib/server/storage.ts");
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
   try {
     assert.throws(() => validatePlatform({ id: "x", name: "x", instances: ["ftp://example.com"] }));
+    assert.throws(() => validatePlatform({ id: "x", name: "x", instances: ["http://127.0.0.1"], healthUrls: { "http://127.0.0.1": "/health" } }), /public internet address/i);
     assert.throws(() => validatePlatform({ id: "x", name: "x", instances: ["https://example.com", "https://example.com/"] }));
-    const input = { id: "test", name: "test", instances: ["http://127.0.0.1"], healthUrls: { "http://127.0.0.1": "/health" }, checks: { "http://127.0.0.1": [true] } };
+    const input = { id: "test", name: "test", instances: ["https://example.com"], healthUrls: { "https://example.com": "/health" }, checks: { "https://example.com": [true] } };
     await addPlatforms([input]);
     await addPlatforms([input]);
     for (let i = 0; i < 4; i++) await tick();
     const platforms = await getPlatforms();
     assert.equal(platforms.length, 1);
-    assert.equal(platforms[0].healthUrls["http://127.0.0.1/"], "http://127.0.0.1/health");
-    assert.deepEqual(platforms[0].checks["http://127.0.0.1/"], [false, false, false]);
+    assert.equal(platforms[0].healthUrls["https://example.com/"], "https://example.com/health");
+    assert.deepEqual(platforms[0].checks["https://example.com/"], [false, false, false]);
     assert.deepEqual(platforms[0].platformStateHistory.map(({ status }) => status), ["critical", "unknown"]);
     assert.equal(platforms[0].platformStateHistory[1].timestamp, platforms[0].createdAt);
     assert.ok(platforms[0].platformStateHistory.every(({ timestamp }) => Number.isFinite(Date.parse(timestamp))));
@@ -45,10 +54,9 @@ test("monitor imports instances, rejects invalid input, persists checks and boun
     assert.equal(platforms[0].checkTimes.length, 3);
     assert.equal(platforms[0].checkTimes[0], platforms[0].checkedAt);
     assert.ok(platforms[0].checkTimes.every((timestamp) => Number.isFinite(Date.parse(timestamp))));
-    assert.deepEqual({ good: platforms[0].uptime["http://127.0.0.1/"].good, samples: platforms[0].uptime["http://127.0.0.1/"].samples }, { good: 0, samples: 4 });
-    assert.equal(platforms[0].uptime["http://127.0.0.1/"].lastSampleAt, platforms[0].checkedAt);
+    assert.deepEqual({ good: platforms[0].uptime["https://example.com/"].good, samples: platforms[0].uptime["https://example.com/"].samples }, { good: 0, samples: 4 });
+    assert.equal(platforms[0].uptime["https://example.com/"].lastSampleAt, platforms[0].checkedAt);
     assert.equal(platforms[0].platformUptime.samples, 4);
-    const { PlatformStore } = await import("../app/lib/server/storage.ts");
     const reopened = new PlatformStore(directory);
     assert.deepEqual(reopened.list(), platforms);
     reopened.close();
@@ -56,6 +64,33 @@ test("monitor imports instances, rejects invalid input, persists checks and boun
     globalThis.nighthawkMonitor.stop();
     globalThis.nighthawkMonitor.store.close();
     delete globalThis.nighthawkMonitor;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("monitor records policy-blocked checks as unknown, excluding them from uptime and incidents", async () => {
+  const directory = await mkdtemp(path.join(process.cwd(), ".monitor-blocked-test-"));
+  const { Monitor, validatePlatform } = await import("../app/lib/server/monitor.ts");
+  const { PlatformStore } = await import("../app/lib/server/storage.ts");
+  const { dashboardDetails } = await import("../app/lib/status.ts");
+  const { recentIncidents } = await import("../app/lib/incidents.ts");
+  const store = new PlatformStore(directory);
+  try {
+    store.add([validatePlatform({ id: "blocked", name: "blocked", instances: ["https://example.com"], healthUrls: { "https://example.com": "/health" } })]);
+    const monitor = new Monitor(store, async () => null, () => "2026-01-01T00:00:00.000Z");
+    await monitor.tick();
+    await monitor.tick();
+    const [saved] = store.list();
+    const url = "https://example.com/";
+    assert.deepEqual(saved.checks[url], [null, null]);
+    assert.equal(saved.uptime, undefined);
+    assert.equal(saved.platformUptime, undefined);
+    assert.deepEqual(saved.stateHistory[url].map(({ status }) => status), ["unknown"]);
+    assert.deepEqual(saved.platformStateHistory.map(({ status }) => status), ["unknown"]);
+    assert.deepEqual(dashboardDetails(saved), { status: "unknown", online: 0, unchecked: 1 });
+    assert.deepEqual(recentIncidents([saved]), []);
+  } finally {
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -85,7 +120,7 @@ test("probes classify responses, follow redirects and propagate connection error
   assert.equal(await probe("http://8.8.8.8/health", signal), false);
   status = 302;
   location = "http://127.0.0.1/private";
-  assert.equal(await probe("http://8.8.8.8/health", signal), false);
+  assert.equal(await probe("http://8.8.8.8/health", signal), null);
   location = "/loop";
   calls = 0;
   assert.equal(await probe("http://8.8.8.8/health", signal), false);

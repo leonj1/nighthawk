@@ -8,7 +8,11 @@ An instance goes offline after two consecutive failed checks and recovers on
 one successful check. One failure keeps a previously healthy instance
 online; a new instance stays unknown until its first success or second consecutive
 failure. Unknown results interrupt the failure streak. Outage durations start
-at the second failed check. Uptime percentages still count every raw probe result.
+at the second failed check. Uptime percentages still count every raw probe result,
+except policy-blocked destinations. Health-check URLs that are disallowed by the
+public-address policy are rejected when a platform is created; if a saved host
+later resolves or redirects to a disallowed address, the probe records an unknown
+result instead of an outage.
 
 The dashboard summary covers all platforms, even while filtering. Green means
 every instance is online. Amber indicates a partial failure with both online

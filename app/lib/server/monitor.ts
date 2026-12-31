@@ -1,6 +1,6 @@
 import type { Platform } from "../status.ts";
 import { healthUrl } from "../health-url.ts";
-import { probe } from "./probe.ts";
+import { probe, publicHostname } from "./probe.ts";
 import { PlatformStore } from "./storage.ts";
 
 const interval = 2_000;
@@ -44,7 +44,7 @@ export class Monitor {
           try {
             return await Promise.race([
               this.check(healthUrl(instance, platform.healthUrls?.[instance]), controller.signal),
-              new Promise<boolean>((resolve) => { timer = setTimeout(() => { controller.abort(); resolve(false); }, this.timeout); }),
+              new Promise<boolean | null>((resolve) => { timer = setTimeout(() => { controller.abort(); resolve(false); }, this.timeout); }),
             ]);
           } catch { return false; }
           finally { clearTimeout(timer); }
@@ -85,7 +85,11 @@ export function validatePlatform(value: unknown): Platform {
   const healthUrls = Object.fromEntries(instances.map((instance, index) => {
     const endpoint = input.healthUrls?.[input.instances[index]] ?? "";
     if (typeof endpoint !== "string" || endpoint.length > 2048) throw new Error("Invalid health-check URL.");
-    return [instance, healthUrl(instance, endpoint)];
+    const target = healthUrl(instance, endpoint);
+    if (!publicHostname(new URL(target).hostname)) {
+      throw new Error("Health-check URLs must target a public internet address.");
+    }
+    return [instance, target];
   }));
   const createdAt = new Date().toISOString();
   return {
