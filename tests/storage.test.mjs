@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, copyFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, copyFileSync, chmodSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
@@ -522,4 +522,32 @@ test("the injected monitor clock places hourly buckets and a timeout adds a fail
   await slow.tick();
   assert.equal(store.list(dayAt(1))[0].uptime[url].samples, 5);
   assert.equal(store.list(dayAt(1))[0].uptime[url].good, 2);
+});
+
+test("databases, WAL files and snapshots are owner-only even under a permissive umask", (t) => {
+  const previous = process.umask(0o022);
+  t.after(() => process.umask(previous));
+  const f = fixture(t);
+  let store = f.open();
+  store.add([platform()]);
+  cycle(store, { [url]: true });
+  const filename = path.join(f.directory, "nighthawk.sqlite");
+  const ownerOnly = (file) => {
+    assert.equal(existsSync(file), true, `${path.basename(file)} should exist`);
+    assert.equal(statSync(file).mode & 0o777, 0o600, `${path.basename(file)} should be owner-only`);
+  };
+  ownerOnly(filename);
+  ownerOnly(`${filename}-wal`);
+  if (existsSync(`${filename}-shm`)) ownerOnly(`${filename}-shm`);
+  store = f.reopen();
+  cycle(store, { [url]: true }, 20);
+  ownerOnly(`${filename}-wal`);
+  const commandDestination = path.join(f.directory, "command-backup.sqlite");
+  execFileSync(process.execPath, ["scripts/backup.mjs", commandDestination], {
+    cwd: process.cwd(), env: { ...process.env, NIGHTHAWK_DATA_DIR: f.directory },
+  });
+  ownerOnly(commandDestination);
+  const methodDestination = path.join(f.directory, "method-backup.sqlite");
+  store.backup(methodDestination);
+  ownerOnly(methodDestination);
 });

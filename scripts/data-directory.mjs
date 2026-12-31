@@ -1,4 +1,28 @@
+import { chmodSync, closeSync, openSync } from "node:fs";
 import path from "node:path";
+
+export function withPrivateUmask(work) {
+  const previous = process.umask(0o077);
+  try { return work(); }
+  finally { process.umask(previous); }
+}
+
+export function restrictFilePermissions(filename) {
+  try { chmodSync(filename, 0o600); }
+  catch (error) { if (error?.code !== "ENOENT") throw error; }
+}
+
+export function ensurePrivateFile(filename) {
+  withPrivateUmask(() => {
+    const fd = openSync(filename, "a", 0o600);
+    closeSync(fd);
+  });
+  restrictFilePermissions(filename);
+}
+
+export function protectSqliteFiles(filename) {
+  for (const file of [filename, `${filename}-wal`, `${filename}-shm`]) restrictFilePermissions(file);
+}
 
 // Shared by the server and backup command so both open the same database.
 export function dataDirectory(env = process.env, cwd = process.cwd()) {
