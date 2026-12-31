@@ -53,6 +53,37 @@ test("API creates, imports and lists durable entities with the existing response
   }
 });
 
+test("concurrent platform creations with the same name return one success and one conflict", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-conflict-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  const request = (input) => new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify([input]) });
+  const first = { id: "tab-a", name: "two-tabs.test", instances: ["https://two-tabs.test/a"] };
+  const second = { id: "tab-b", name: "two-tabs.test", instances: ["https://two-tabs.test/b"] };
+  try {
+    const responses = await Promise.all([POST(request(first)), POST(request(second))]);
+    assert.deepEqual(responses.map((response) => response.status).sort((a, b) => a - b), [200, 409]);
+    const success = responses.find((response) => response.status === 200);
+    const conflict = responses.find((response) => response.status === 409);
+    const winner = success === responses[0] ? first : second;
+    const saved = await success.json();
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].id, winner.id);
+    assert.match((await conflict.json()).error, /already exists/i);
+    const listed = await (await GET()).json(); globalThis.nighthawkMonitor.stop();
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, winner.id);
+    assert.deepEqual(listed[0].instances, [`${winner.instances[0]}/`]);
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API deletes instances and cascades platform deletion", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;

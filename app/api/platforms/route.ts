@@ -1,4 +1,5 @@
 import { addPlatforms, deleteInstance, deletePlatform, getPlatforms } from "../../lib/server/monitor.ts";
+import { PlatformConflictError } from "../../lib/server/storage.ts";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     if (!Array.isArray(inputs) || inputs.length > 100) throw new Error("Invalid platforms.");
     return Response.json(await addPlatforms(inputs));
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Unable to save platforms." }, { status: 400 });
+    return Response.json({ error: error instanceof Error ? error.message : "Unable to save platforms." }, { status: error instanceof PlatformConflictError ? 409 : 400 });
   }
 }
 

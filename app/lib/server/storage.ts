@@ -108,6 +108,15 @@ function validateLegacy(value: unknown): Platform[] {
   return value;
 }
 
+export class PlatformConflictError extends Error {
+  readonly status = 409;
+
+  constructor() {
+    super("That platform already exists.");
+    this.name = "PlatformConflictError";
+  }
+}
+
 export class PlatformStore {
   private db: DatabaseSync;
   readonly filename: string;
@@ -253,7 +262,8 @@ export class PlatformStore {
   add(platforms: Platform[]) {
     this.transaction(() => {
       for (const p of platforms) {
-        if (this.db.prepare("SELECT 1 FROM platforms WHERE id = ? OR name = ?").get(p.id, p.name)) continue;
+        if (this.db.prepare("SELECT 1 FROM platforms WHERE id = ?").get(p.id)) continue;
+        if (this.db.prepare("SELECT 1 FROM platforms WHERE name = ?").get(p.name)) throw new PlatformConflictError();
         if (Number(this.db.prepare("SELECT COUNT(*) AS count FROM platforms").get()!.count) >= 100) throw new Error("The limit is 100 platforms.");
         const position = Number(this.db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS position FROM platforms").get()!.position);
         this.insert(p, position);
