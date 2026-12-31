@@ -61,6 +61,20 @@ test("different hosts and non-URL inputs keep their instance labels", () => {
   assert.equal(sameAsPlatform("https://prod.example.com", "Prod"), false);
 });
 
+test("shared hostnames stay distinguishable by port, path or query", () => {
+  for (const instance of [
+    "http://127.0.0.1:3001",
+    "http://127.0.0.1:3002",
+    "https://example.com/app",
+    "https://example.com/?tenant=one",
+  ]) {
+    const platformName = instance.startsWith("http://127.0.0.1") ? "127.0.0.1" : "example.com";
+    assert.equal(sameAsPlatform(instance, platformName), false, instance);
+  }
+  assert.equal(sameAsPlatform("http://127.0.0.1:80/", "127.0.0.1"), true);
+  assert.equal(sameAsPlatform("https://example.com:443/", "example.com"), true);
+});
+
 test("an ongoing outage retains its start and its duration grows", () => {
   const [incident] = recentIncidents([platform([state("warning", 10), state("healthy", 0)])]);
   assert.equal(incident.currentStatus, "critical");

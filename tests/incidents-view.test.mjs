@@ -56,6 +56,23 @@ test("redundant instance URLs are omitted while distinct instance labels remain"
   assert.ok(render([p([failure])]).includes('class="incident-instance">https://a.example.com</p>'));
 });
 
+test("instances that share the platform hostname keep their URL on every incident row", () => {
+  const instances = ["http://127.0.0.1:3001", "http://127.0.0.1:3002"];
+  const platform = {
+    id: "local", name: "127.0.0.1", instances,
+    stateHistory: Object.fromEntries(instances.map((instance) => [instance, [failure]])),
+  };
+  const html = render([platform]);
+  const rows = [...html.matchAll(/<tr class="incident-row">(.*?)<\/tr>/g)].map((match) => match[1]);
+  assert.equal(rows.length, 2);
+  const [first, second] = instances.map((instance) =>
+    rows.find((row) => row.includes(`<p class="incident-instance">${instance}</p>`)));
+  assert.ok(first, "the first port is visible on its row");
+  assert.ok(second, "the second port is visible on its row");
+  assert.match(first, /href="\/instances\/local">127\.0\.0\.1<\/a>/);
+  assert.ok(second.includes('<span class="sr-only">127.0.0.1</span>'));
+});
+
 test("incidents share one local day heading and recovered rows group by recovery date", () => {
   const date = new Date(2026, 9, 2, 12);
   const previousDate = new Date(2026, 9, 1, 12);

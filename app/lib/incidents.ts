@@ -32,8 +32,11 @@ export function groupIncidentDays(incidents: readonly Incident[]): IncidentDay[]
 
 export function sameAsPlatform(instance: string, platformName: string): boolean {
   if (!URL.canParse(instance)) return false;
+  const url = new URL(instance);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.port || url.search || url.hash || url.pathname !== "/") return false;
   const normalize = (hostname: string) => hostname.trim().toLowerCase().replace(/^www\./, "");
-  return normalize(new URL(instance).hostname) === normalize(platformName);
+  return normalize(url.hostname) === normalize(platformName);
 }
 
 // Pair failures with the next confirmed success. Unknown checks do not prove recovery.
