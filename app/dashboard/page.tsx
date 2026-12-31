@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { dashboardDetails, daysSinceOutage, sortDashboardPlatforms, statusLabels, type DashboardSort, type Platform } from "../lib/status";
 
@@ -86,6 +86,7 @@ function PlatformCard({ platform, now }: { platform: Platform; now: number }) {
 
 export default function Dashboard() {
   const { platforms: createdPlatforms, setPlatforms: setCreatedPlatforms, error } = usePlatforms();
+  const submissionIdRef = useRef(0);
   const [healthPaths, setHealthPaths] = useState([""]);
   const [saving, setSaving] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -96,7 +97,9 @@ export default function Dashboard() {
   const [platformFilter, setPlatformFilter] = useState("");
 
   const closeDialog = () => {
+    submissionIdRef.current += 1;
     setIsDialogOpen(false);
+    setSaving(false);
     setPlatformName("");
     setInstances([""]);
     setHealthPaths([""]);
@@ -171,13 +174,19 @@ export default function Dashboard() {
       instances: normalizedInstances as string[],
       healthUrls,
     };
+    const submissionId = ++submissionIdRef.current;
     setSaving(true);
     try {
-      setCreatedPlatforms(await savePlatforms([platform]));
-      closeDialog();
+      const savedPlatforms = await savePlatforms([platform]);
+      setCreatedPlatforms(savedPlatforms);
+      if (submissionIdRef.current === submissionId) closeDialog();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Unable to save platform.");
-    } finally { setSaving(false); }
+      if (submissionIdRef.current === submissionId) {
+        setFormError(error instanceof Error ? error.message : "Unable to save platform.");
+      }
+    } finally {
+      if (submissionIdRef.current === submissionId) setSaving(false);
+    }
   };
 
   const now = Date.now();
