@@ -38,13 +38,23 @@ test("creation persists all entities with one unknown state; duplicate browser i
   assert.deepEqual(store.list(), [input]);
   cycle(store, { [url]: true });
   const expected = store.list();
-  store.add([platform(), { ...platform("other"), name: "p" }]);
+  store.add([platform()]);
+  assert.deepEqual(store.list(), expected);
+  assert.throws(() => store.add([{ ...platform("other"), name: "p" }]), /already exists/);
   assert.deepEqual(store.list(), expected);
   store = f.reopen();
   assert.deepEqual(store.list(), expected);
   const db = f.raw();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM instances").get().n, 1);
   assert.ok(db.prepare("SELECT id FROM instances").get().id);
+});
+
+test("platform creation rejects a duplicate name atomically instead of discarding configuration", (t) => {
+  const f = fixture(t); const store = f.open();
+  store.add([platform("p")]);
+  const before = store.list();
+  assert.throws(() => store.add([platform("queued"), { ...platform("other"), name: "p" }]), /already exists/);
+  assert.deepEqual(store.list(), before);
 });
 
 test("instance and platform deletion are atomic and cascade through monitoring data", (t) => {
