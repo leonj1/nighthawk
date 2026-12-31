@@ -346,6 +346,38 @@ test("monitor timeouts persist failed checks and abort pending requests", async 
   assert.equal(platformStatus(store.list()[0]), "critical");
 });
 
+test("a pending probe cannot populate health or uptime for a replacement platform with the same id", async (t) => {
+  const f = fixture(t); const store = f.open();
+  store.add([validatePlatform({ id: "p", name: "p", instances: [url], healthUrls: { [url]: "/old" } })]);
+  let probes = 0; let finish; const probed = [];
+  const monitor = new Monitor(store, (target) => {
+    probed.push(target);
+    return probes++ === 0 ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(true);
+  }, () => time(10));
+  const pending = monitor.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(probed, ["https://example.com/old"]);
+  assert.equal(store.deletePlatform("p"), true);
+  store.add([validatePlatform({ id: "p", name: "p", instances: [url], healthUrls: { [url]: "/new" } })]);
+  assert.equal(store.list()[0].healthUrls[url], "https://example.com/new");
+  finish(true);
+  await pending;
+  let replacement = store.list()[0];
+  assert.equal(replacement.checkedAt, undefined);
+  assert.equal(replacement.checks, undefined);
+  assert.equal(replacement.uptime, undefined);
+  assert.equal(replacement.platformUptime, undefined);
+  assert.deepEqual(replacement.stateHistory[url].map(({ status }) => status), ["unknown"]);
+  assert.deepEqual(replacement.platformStateHistory.map(({ status }) => status), ["unknown"]);
+  assert.deepEqual(probed, ["https://example.com/old"]);
+  await monitor.tick();
+  replacement = store.list()[0];
+  assert.deepEqual(probed, ["https://example.com/old", "https://example.com/new"]);
+  assert.equal(replacement.checkedAt, time(10));
+  assert.deepEqual(replacement.checks[url], [true]);
+  assert.equal(replacement.uptime[url].samples, 1);
+});
+
 
 test("process termination during a transaction rolls back on reopen", (t) => {
   const f = fixture(t); const store = f.open(); store.add([platform()]); cycle(store, { [url]: true });
