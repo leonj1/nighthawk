@@ -53,6 +53,18 @@ test("API creates, imports and lists durable entities with the existing response
   }
 });
 
+test("API rejects malformed JSON with a stable error message", async () => {
+  const response = await POST(new Request("http://localhost/api/platforms", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "[qa-example",
+  }));
+  assert.equal(response.status, 400);
+  const payload = await response.json();
+  assert.equal(payload.error, "Request body must be valid JSON.");
+  assert.equal(JSON.stringify(payload).includes("qa-example"), false);
+});
+
 test("API deletes instances and cascades platform deletion", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;
