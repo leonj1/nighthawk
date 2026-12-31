@@ -25,7 +25,7 @@ domain. Railway tracks the repository's default branch for later deployments.
 
 ## Live monitoring
 
-The Node server checks every configured instance every 10 seconds, including
+The Node server checks every configured instance every 2 seconds, including
 when no browser is open. GET requests follow up to three redirects; HTTP 2xx is
 healthy, and other responses, connection failures or an 8-second timeout are
 offline. Only public IPv4 destinations are supported; private, loopback and
@@ -35,7 +35,7 @@ The create-platform form accepts an optional health-check path (for example,
 `/health`) or full HTTP(S) URL per instance. Existing browser-local platforms
 are imported on the next dashboard or instances-page visit and default to their
 saved instance URL. Sample platforms are no longer displayed. The pages refresh
-every 10 seconds. Detail views show state changes, newest first, with their
+every 2 seconds. Detail views show state changes, newest first, with their
 original timestamps; the dashboard uses the latest three aligned check cycles.
 
 ## SQLite persistence and first deployment
