@@ -62,6 +62,21 @@ and [http://localhost:3000/healthz](http://localhost:3000/healthz). Both return:
 { "status": "ok" }
 ```
 
+## Production server
+
+```bash
+npm run build
+npm start -- --hostname 127.0.0.1 --port 3000
+```
+
+`npm start` copies `.next/static` (and `public`, when present) into the
+standalone output and runs `.next/standalone/server.js`, the same server the
+Docker image starts. Use `--hostname`/`--port` or the `HOSTNAME`/`PORT`
+environment variables to select the listen address; the defaults are `0.0.0.0`
+and `3000`. Do not use `next start`, which warns because it is incompatible with
+`output: "standalone"`. Relative `NIGHTHAWK_DATA_DIR` paths resolve from the
+checkout directory, matching `npm run backup`.
+
 ## Verification
 
 ```bash

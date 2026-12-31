@@ -6,7 +6,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start-standalone.mjs",
     "typecheck": "tsc --noEmit",
     "test:bdd": "node --experimental-strip-types node_modules/@cucumber/cucumber/bin/cucumber.js \"tests/features/*.feature\" --import \"tests/features/steps/*.mjs\"",
     "backup": "node scripts/backup.mjs",
