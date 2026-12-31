@@ -28,6 +28,7 @@ export type Platform = {
 export const storageKey = "nighthawk-platforms";
 export const checkHistoryIndices = [0, 1, 2];
 export const failureThreshold = 2;
+export const maxInstancesPerPlatform = 50;
 
 // State transitions are independent per instance; confirmed checks remain aligned
 // across instances for the dashboard's total-outage calculation.
