@@ -53,6 +53,28 @@ test("API creates, imports and lists durable entities with the existing response
   }
 });
 
+test("API rejects platform IDs that browsers normalize as dot path segments", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-dot-id-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  const request = (inputs) => new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify(inputs) });
+  try {
+    for (const id of [".", ".."]) {
+      const response = await POST(request([{ id, name: "legacy-dot.test", instances: ["https://legacy-dot.test"] }]));
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /Provide a platform name/);
+    }
+    assert.deepEqual(globalThis.nighthawkMonitor.store.list(), []);
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API deletes instances and cascades platform deletion", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;

@@ -68,6 +68,12 @@ function validTimestamp(value: unknown) {
   return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
 }
 
+// Browsers remove dot path segments before routing, so these IDs cannot
+// reliably address a platform detail page.
+export function isUsablePlatformId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && id !== "." && id !== "..";
+}
+
 // Legacy disk data is trusted only after validating the entire import. Preserve
 // original URL keys and missing timestamps; normalization would lose references.
 function validateLegacy(value: unknown): Platform[] {
@@ -75,7 +81,7 @@ function validateLegacy(value: unknown): Platform[] {
   const ids = new Set<string>();
   const names = new Set<string>();
   for (const p of value) {
-    if (!p || typeof p.id !== "string" || !p.id || typeof p.name !== "string" || !p.name.trim() ||
+    if (!p || !isUsablePlatformId(p.id) || typeof p.name !== "string" || !p.name.trim() ||
         !Array.isArray(p.instances) || ids.has(p.id) || names.has(p.name)) throw new Error("Invalid or duplicate legacy platform.");
     ids.add(p.id); names.add(p.name);
     const urls = new Set<string>();

@@ -275,6 +275,24 @@ test("invalid JSON imports roll back schema and data and can be retried after co
   }
 });
 
+test("legacy imports reject dot-segment platform IDs before saving any records", (t) => {
+  for (const id of [".", ".."]) {
+    const f = fixture(t, [
+      { id: "legacy-ordinary", name: "legacy-ordinary.test", instances: [url] },
+      { id, name: "legacy-dot.test", instances: [url] },
+    ]);
+    assert.throws(() => new PlatformStore(f.directory), /Invalid or duplicate legacy platform/);
+    const db = f.raw();
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'").get().n, 0);
+    writeFileSync(path.join(f.directory, "platforms.json"), JSON.stringify([
+      { id: "legacy-ordinary", name: "legacy-ordinary.test", instances: [url] },
+      { id: "legacy-dot", name: "legacy-dot.test", instances: [url] },
+    ]));
+    assert.deepEqual(f.open().list().map((p) => p.id), ["legacy-ordinary", "legacy-dot"]);
+  }
+});
+
 test("interrupted import rolls back; existing schema upgrades reopen and future schemas fail closed", (t) => {
   const f = fixture(t); const store = f.open(); store.add([platform()]);
   const expected = store.list(); const db = f.raw();
