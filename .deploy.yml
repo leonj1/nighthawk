@@ -10,8 +10,6 @@ spec:
       mountPath: /app/data
   env:
     NIGHTHAWK_DATA_DIR: /app/data
-    # Railway volumes are root-owned, overriding the image's default UID 1001.
-    RAILWAY_RUN_UID: "0"
   containerPort: 8080
   artifact:
     dockerfilePath: Dockerfile

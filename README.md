@@ -93,9 +93,10 @@ API responses, ordering, retention, process restarts, and backup restoration.
 Tests use temporary directories inside this workspace and controlled responses.
 
 With Docker available, run `npm run test:container` to build the Node 24 image,
-check the mounted directory is writable by the container user, save data through
-the API, and replace the container while reusing that directory. It also tests
-the production backup command and cleans up its containers and test data.
+verify PID 1 runs as the non-root `nextjs` user with write access to the mounted
+directory, save data through the API, and replace the container while reusing
+that directory. It also tests the production backup command and cleans up its
+containers and test data.
 
 ## Deployment
 
