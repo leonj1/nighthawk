@@ -60,13 +60,17 @@ It sets `NIGHTHAWK_DATA_DIR=/app/data`, so startup creates
    ephemeral directory; attaching it does not migrate existing files.
 2. Push to `main` to run **Deploy through the API** and apply the manifest.
    Deployer creates and attaches the volume and reuses it on subsequent deploys.
-   Keep **one replica** and one monitoring process. If a manually attached,
-   unowned volume already exists, reconcile ownership with the Deployer operator;
-   do not remove a disk containing data to bypass an ownership error.
-3. The manifest sets `RAILWAY_RUN_UID=0` so Railway's root-owned volume is
-   writable despite the Docker image's default UID 1001. This runs the deployed
-   process as root. See [Railway volume permissions](https://docs.railway.com/volumes).
-   If moving the mount, change `mountPath` and `NIGHTHAWK_DATA_DIR` together.
+   Keep **one replica** and one monitoring process. The container entrypoint
+   recursively assigns the mounted data directory to `nextjs:nodejs`, including
+   files left by earlier root deployments. Do not remove a disk containing data
+   to bypass a permissions error.
+3. The manifest does not override the container user. The image's entrypoint
+   starts as root only to provision ownership on Railway's root-owned volume,
+   then switches to the unprivileged `nextjs` account (UID/GID 1001) before
+   exec'ing Node. The monitor therefore runs without root privileges while
+   retaining write access to the volume. See
+   [Railway volume permissions](https://docs.railway.com/volumes). If moving the
+   mount, change `mountPath` and `NIGHTHAWK_DATA_DIR` together.
 4. For existing SQLite data, follow the restore procedure below. For legacy JSON,
    with the service stopped, place the exported `platforms.json` in the mounted
    directory **before the first SQLite startup**. Do not initialize an empty
@@ -112,7 +116,9 @@ then verify saved platforms survive a subsequent container replacement.
 ### Creating and restoring a snapshot
 
 From a checkout use `npm run backup -- /path/to/new-backup.sqlite`; in the deployed
-container use `node scripts/backup.mjs /app/data/new-backup.sqlite`. Choose a new
+container use `su-exec nextjs node scripts/backup.mjs /app/data/new-backup.sqlite`
+(or `docker exec --user nextjs:nodejs <container> node scripts/backup.mjs ...`).
+Choose a new
 filename each time. The command uses SQLite `VACUUM INTO` to take a consistent
 snapshot including committed WAL data; do not simply copy a live database file.
 A missing source or existing destination fails instead of overwriting anything.

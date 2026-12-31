@@ -18,7 +18,8 @@ ENV NODE_ENV=production \
     PORT=8080 \
     NIGHTHAWK_DATA_DIR=/app/data
 
-RUN addgroup --system --gid 1001 nodejs \
+RUN apk add --no-cache su-exec \
+    && addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
 
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
@@ -26,10 +27,15 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 COPY --chown=nextjs:nodejs scripts/backup.mjs ./scripts/backup.mjs
 COPY --chown=nextjs:nodejs scripts/data-directory.mjs ./scripts/data-directory.mjs
+COPY scripts/entrypoint.sh /usr/local/bin/nighthawk-entrypoint.sh
 
-RUN mkdir -p /app/data && chown nextjs:nodejs /app/data
+RUN chmod 755 /usr/local/bin/nighthawk-entrypoint.sh \
+    && mkdir -p /app/data && chown nextjs:nodejs /app/data
 
-USER nextjs
+# The entrypoint starts as root to provision the mounted volume, then drops
+# privileges to nextjs before exec'ing the monitor.
+USER root
+ENTRYPOINT ["/usr/local/bin/nighthawk-entrypoint.sh"]
 EXPOSE 8080
 
 CMD ["node", "server.js"]
