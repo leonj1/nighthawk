@@ -6,7 +6,7 @@ import { PlatformStore } from "./storage.ts";
 const interval = 2_000;
 
 export class Monitor {
-  private running = false;
+  private active = new Set<string>();
   private timer?: ReturnType<typeof setInterval>;
   readonly store: PlatformStore;
   private check: typeof probe;
@@ -31,12 +31,13 @@ export class Monitor {
   stop() { clearInterval(this.timer); this.timer = undefined; }
 
   async tick() {
-    if (this.running) return;
-    this.running = true;
-    try {
-      // Wait for every platform even if one database write fails, so a new tick
-      // cannot overlap requests still in flight from this cycle.
-      const completed = await Promise.allSettled(this.store.list().map(async (platform) => {
+    const platforms = this.store.list().filter((platform) => !this.active.has(platform.id));
+    for (const platform of platforms) this.active.add(platform.id);
+    // Wait for every started platform even if one database write fails, so a new
+    // tick cannot overlap requests still in flight for the same platform, while
+    // unrelated platforms continue on their normal schedule.
+    const completed = await Promise.allSettled(platforms.map(async (platform) => {
+      try {
         const revision = this.store.revision(platform.id);
         const results = await Promise.all(platform.instances.map(async (instance) => {
           const controller = new AbortController();
@@ -50,10 +51,10 @@ export class Monitor {
           finally { clearTimeout(timer); }
         }));
         this.store.recordCycle(platform.id, Object.fromEntries(platform.instances.map((url, i) => [url, results[i]])), this.now(), revision);
-      }));
-      const failures = completed.filter((result) => result.status === "rejected");
-      if (failures.length) throw new AggregateError(failures.map((result) => result.reason), "Unable to persist monitoring cycle.");
-    } finally { this.running = false; }
+      } finally { this.active.delete(platform.id); }
+    }));
+    const failures = completed.filter((result) => result.status === "rejected");
+    if (failures.length) throw new AggregateError(failures.map((result) => result.reason), "Unable to persist monitoring cycle.");
   }
 }
 
