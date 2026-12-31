@@ -70,6 +70,62 @@ export async function startMonitor() { monitor().start(); }
 export async function tick() { await monitor().tick(); }
 export async function getPlatforms() { await startMonitor(); return monitor().store.list(); }
 
+function validTimestamp(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
+}
+
+function parseTimestamp(value: unknown, message: string): string | null {
+  if (!validTimestamp(value)) throw new Error(message);
+  return value;
+}
+
+function parseHistory<T extends string>(value: unknown, statuses: readonly T[], label: string): { status: T; timestamp: string | null }[] {
+  if (!Array.isArray(value) || value.some((entry) => !entry || typeof entry !== "object" || Array.isArray(entry) ||
+      !statuses.includes((entry as { status?: T }).status as T) ||
+      !validTimestamp((entry as { timestamp?: unknown }).timestamp))) {
+    throw new Error(`Invalid ${label}.`);
+  }
+  return value.map((entry) => {
+    const state = entry as { status: T; timestamp: string | null };
+    return { status: state.status, timestamp: state.timestamp };
+  });
+}
+
+function parseCheckTimes(value: unknown): (string | null)[] {
+  if (!Array.isArray(value) || !value.every(validTimestamp)) throw new Error("Invalid imported check times.");
+  return [...value];
+}
+
+function parseCheckResults(value: unknown): (boolean | null)[] {
+  if (!Array.isArray(value) || value.some((result) => result !== null && typeof result !== "boolean")) {
+    throw new Error("Invalid imported checks.");
+  }
+  return [...value];
+}
+
+function parseStatuses<T extends string>(value: unknown, statuses: readonly T[], label: string): T[] {
+  if (!Array.isArray(value) || value.some((status) => !statuses.includes(status as T))) throw new Error(`Invalid ${label}.`);
+  return [...value] as T[];
+}
+
+function mapLegacy<T>(value: unknown, originalInstances: string[], instances: string[], label: string,
+  parse: (entry: unknown) => T): Record<string, T> | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid ${label}.`);
+  const aliases = new Map<string, string>();
+  originalInstances.forEach((instance, index) => {
+    aliases.set(instance, instances[index]);
+    aliases.set(instances[index], instances[index]);
+  });
+  const result: Record<string, T> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const instance = aliases.get(key);
+    if (!instance) throw new Error(`Invalid ${label}.`);
+    result[instance] = parse(entry);
+  }
+  return result;
+}
+
 export function validatePlatform(value: unknown): Platform {
   const input = value as Platform;
   if (!input || typeof input.id !== "string" || !input.id || input.id.length > 100 ||
@@ -77,21 +133,55 @@ export function validatePlatform(value: unknown): Platform {
       !Array.isArray(input.instances) || !input.instances.length || input.instances.length > 50) {
     throw new Error("Provide a platform name and 1–50 instances.");
   }
-  const instances = input.instances.map((instance) => {
+  const originalInstances = input.instances;
+  const instances = originalInstances.map((instance) => {
     if (typeof instance !== "string" || instance.length > 2048) throw new Error("Invalid instance URL.");
     return healthUrl(instance);
   });
   if (new Set(instances).size !== instances.length) throw new Error("Each instance URL must be unique.");
   const healthUrls = Object.fromEntries(instances.map((instance, index) => {
-    const endpoint = input.healthUrls?.[input.instances[index]] ?? "";
+    const healthUrlMap = input.healthUrls;
+    const endpoint = healthUrlMap === undefined ? ""
+      : Object.hasOwn(healthUrlMap, originalInstances[index]) ? healthUrlMap[originalInstances[index]]
+      : Object.hasOwn(healthUrlMap, instance) ? healthUrlMap[instance] : "";
     if (typeof endpoint !== "string" || endpoint.length > 2048) throw new Error("Invalid health-check URL.");
     return [instance, healthUrl(instance, endpoint)];
   }));
-  const createdAt = new Date().toISOString();
+  const importedCreatedAt = input.createdAt === undefined ? undefined
+    : parseTimestamp(input.createdAt, "Invalid imported creation time.");
+  const createdAt = importedCreatedAt === undefined ? new Date().toISOString() : importedCreatedAt;
+  const importedCheckedAt = input.checkedAt === undefined ? undefined
+    : parseTimestamp(input.checkedAt, "Invalid imported check time.");
+  // Ignore stray checks on brand-new platform posts, but preserve the complete
+  // historical payload sent by the legacy browser import.
+  const preserveChecks = input.createdAt !== undefined || input.checkedAt !== undefined ||
+    input.checkTimes !== undefined || input.stateHistory !== undefined || input.platformStateHistory !== undefined;
+  const checkTimes = preserveChecks && input.checkTimes !== undefined ? parseCheckTimes(input.checkTimes) : undefined;
+  const checks = preserveChecks && input.checks !== undefined
+    ? mapLegacy(input.checks, originalInstances, instances, "imported checks", parseCheckResults) : undefined;
+  const checkStatuses = preserveChecks && input.checkStatuses !== undefined
+    ? mapLegacy(input.checkStatuses, originalInstances, instances, "imported check statuses",
+      (entry) => parseStatuses(entry, ["unknown", "healthy", "critical"] as const, "imported check statuses"))
+    : undefined;
+  const importedStateHistory = mapLegacy(input.stateHistory, originalInstances, instances,
+    "imported instance state history",
+    (entry) => parseHistory(entry, ["unknown", "healthy", "warning"] as const, "imported instance state history"));
+  const importedPlatformHistory = input.platformStateHistory === undefined ? undefined
+    : parseHistory(input.platformStateHistory, ["unknown", "healthy", "critical"] as const,
+      "imported platform state history");
+  const defaultState = () => [{ status: "unknown" as const, timestamp: createdAt }];
+  const stateHistory = Object.fromEntries(instances.map((instance) => [
+    instance, importedStateHistory?.[instance] ?? defaultState(),
+  ]));
   return {
-    id: input.id, name: input.name.trim(), instances, healthUrls, createdAt,
-    platformStateHistory: [{ status: "unknown", timestamp: createdAt }],
-    stateHistory: Object.fromEntries(instances.map((instance) => [instance, [{ status: "unknown", timestamp: createdAt }]])),
+    id: input.id, name: input.name.trim(), instances, healthUrls,
+    ...(createdAt === null ? {} : { createdAt }),
+    ...(importedCheckedAt ? { checkedAt: importedCheckedAt } : {}),
+    ...(checkTimes ? { checkTimes } : {}),
+    ...(checks ? { checks } : {}),
+    ...(checkStatuses ? { checkStatuses } : {}),
+    platformStateHistory: importedPlatformHistory ?? defaultState(),
+    stateHistory,
   };
 }
 

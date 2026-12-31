@@ -53,6 +53,49 @@ test("API creates, imports and lists durable entities with the existing response
   }
 });
 
+test("legacy browser import preserves creation, check timestamps and recorded state history", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-legacy-import-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  try {
+    const createdAt = "2026-08-01T10:00:00.000Z";
+    const outageAt = "2026-08-27T10:00:00.000Z";
+    const recoveredAt = "2026-08-28T10:00:00.000Z";
+    const instance = "https://legacy.example.com";
+    const stateHistory = [
+      { status: "healthy", timestamp: recoveredAt },
+      { status: "warning", timestamp: outageAt },
+      { status: "unknown", timestamp: createdAt },
+    ];
+    const platformStateHistory = [
+      { status: "healthy", timestamp: recoveredAt },
+      { status: "critical", timestamp: outageAt },
+      { status: "unknown", timestamp: createdAt },
+    ];
+    const input = {
+      id: "legacy-browser", name: "legacy.example.com", instances: [instance],
+      healthUrls: { [instance]: "/health" }, createdAt, checkedAt: recoveredAt,
+      stateHistory: { [instance]: stateHistory }, platformStateHistory,
+    };
+    const response = await POST(new Request("http://localhost/api/platforms", {
+      method: "POST", body: JSON.stringify([input]),
+    }));
+    assert.equal(response.status, 200);
+    const [saved] = await (await GET()).json();
+    assert.equal(saved.createdAt, createdAt);
+    assert.equal(saved.checkedAt, recoveredAt);
+    assert.deepEqual(saved.stateHistory["https://legacy.example.com/"], stateHistory);
+    assert.deepEqual(saved.platformStateHistory, platformStateHistory);
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API deletes instances and cascades platform deletion", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;
