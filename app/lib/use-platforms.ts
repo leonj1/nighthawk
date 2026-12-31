@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { storageKey, type Platform } from "./status";
+import { importStoredPlatforms } from "./platform-import.ts";
+import type { Platform } from "./status";
 
 export async function savePlatforms(platforms: Platform[]): Promise<Platform[]> {
   const response = await fetch("/api/platforms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(platforms) });
@@ -29,16 +30,15 @@ export function usePlatforms() {
     async function refresh() {
       if (busy) return;
       busy = true;
+      let importError = "";
       try {
-        const saved = window.localStorage.getItem(storageKey);
-        if (saved) {
-          await savePlatforms(JSON.parse(saved));
-          window.localStorage.removeItem(storageKey);
-        }
+        try {
+          await importStoredPlatforms(window.localStorage, savePlatforms);
+        } catch (error) { importError = error instanceof Error ? error.message : "Unable to import platforms."; }
         const response = await fetch("/api/platforms", { cache: "no-store" });
         if (!response.ok) throw new Error("Unable to load monitoring results.");
         const data: Platform[] = await response.json();
-        if (active) { setPlatforms(data); setError(""); }
+        if (active) { setPlatforms(data); setError(importError); }
       } catch (error) { if (active) setError(error instanceof Error ? error.message : "Unable to load platforms."); }
       finally { busy = false; }
     }

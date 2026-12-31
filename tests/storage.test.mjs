@@ -38,13 +38,28 @@ test("creation persists all entities with one unknown state; duplicate browser i
   assert.deepEqual(store.list(), [input]);
   cycle(store, { [url]: true });
   const expected = store.list();
-  store.add([platform(), { ...platform("other"), name: "p" }]);
+  store.add([platform()]);
+  assert.throws(() => store.add([{ ...platform("other"), name: "p" }]), /already exists/);
   assert.deepEqual(store.list(), expected);
   store = f.reopen();
   assert.deepEqual(store.list(), expected);
   const db = f.raw();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM instances").get().n, 1);
   assert.ok(db.prepare("SELECT id FROM instances").get().id);
+});
+
+test("a same-name platform with a different ID is rejected and preserves saved instances", (t) => {
+  const f = fixture(t); const store = f.open();
+  const existing = validatePlatform({ id: "server-id", name: "qa-blue.test", instances: ["https://server.example.com"] });
+  store.add([existing]);
+  cycle(store, { "https://server.example.com/": true }, 10, "server-id");
+  const before = store.list();
+  const legacy = validatePlatform({ id: "legacy-id", name: "qa-blue.test", instances: ["https://legacy.example.com"] });
+  assert.throws(() => store.add([platform("good"), legacy]), /A platform named "qa-blue\.test" already exists\./);
+  assert.deepEqual(store.list(), before);
+  const db = f.raw();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM platforms").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM instances").get().n, 1);
 });
 
 test("instance and platform deletion are atomic and cascade through monitoring data", (t) => {
