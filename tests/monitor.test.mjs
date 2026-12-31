@@ -60,6 +60,53 @@ test("monitor imports instances, rejects invalid input, persists checks and boun
   }
 });
 
+test("a slow platform check does not delay checks for unrelated platforms", async () => {
+  const directory = await mkdtemp(path.join(process.cwd(), ".monitor-slow-test-"));
+  const { Monitor, validatePlatform } = await import("../app/lib/server/monitor.ts");
+  const { PlatformStore } = await import("../app/lib/server/storage.ts");
+  const fastUrl = "https://fast.example.com/";
+  const slowUrl = "https://slow.example.com/";
+  const store = new PlatformStore(directory);
+  store.add([
+    validatePlatform({ id: "fast", name: "Fast", instances: [fastUrl] }),
+    validatePlatform({ id: "slow", name: "Slow", instances: [slowUrl] }),
+  ]);
+  let releaseSlow;
+  const slowFinished = new Promise((resolve) => { releaseSlow = resolve; });
+  let firstSlowStarted;
+  const slowStarted = new Promise((resolve) => { firstSlowStarted = resolve; });
+  const starts = { fast: 0, slow: 0 };
+  const monitor = new Monitor(store, async (url) => {
+    if (url === slowUrl) {
+      if (++starts.slow === 1) firstSlowStarted();
+      await slowFinished;
+      return true;
+    }
+    starts.fast++;
+    return true;
+  });
+  let slowCycle;
+  try {
+    slowCycle = monitor.tick();
+    await slowStarted;
+    await monitor.tick();
+    await monitor.tick();
+    assert.equal(starts.fast, 3, "Unrelated platforms continue checking while the slow check is in flight");
+    assert.equal(starts.slow, 1, "A platform must not overlap its own in-flight check");
+    releaseSlow();
+    await slowCycle;
+    await monitor.tick();
+    assert.equal(starts.slow, 2, "The slow platform resumes checking after its in-flight check finishes");
+    assert.equal(starts.fast, 4);
+    assert.equal(store.list().find((platform) => platform.id === "fast").checkTimes.length, 3);
+  } finally {
+    releaseSlow();
+    await slowCycle?.catch(() => {});
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("probes classify responses, follow redirects and propagate connection errors", async (t) => {
   let status = 200;
   let location;
