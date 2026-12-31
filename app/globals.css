@@ -855,11 +855,12 @@ h1 {
 
 .instance-columns {
   display: grid;
-  flex: 0 1 574px;
+  flex: 0 1 auto;
   gap: 25px;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  max-width: 574px;
   min-width: 0;
-  width: 574px;
+  width: 100%;
 }
 
 .instances-empty-state {
@@ -876,6 +877,14 @@ h1 {
   display: inline-block;
   margin-top: 12px;
   text-decoration: none;
+}
+
+.instance-column {
+  min-width: 0;
+}
+
+.instance-column .status-note {
+  overflow-wrap: anywhere;
 }
 
 .instance-column h3 {
