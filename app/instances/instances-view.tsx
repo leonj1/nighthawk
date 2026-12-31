@@ -88,7 +88,7 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
         ? { ...candidate, instances: candidate.instances.filter((url) => url !== instanceUrl) }
         : candidate));
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "Unable to delete instance.");
+      setDeleteError(error instanceof Error ? error.message : "Unable to delete instance. Please try again.");
     } finally { setDeletingUrl(""); }
   };
 
@@ -101,7 +101,7 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
       setPlatforms((current) => current.filter((candidate) => candidate.id !== platform.id));
       router.push("/dashboard");
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "Unable to delete platform.");
+      setDeleteError(error instanceof Error ? error.message : "Unable to delete platform. Please try again.");
       setDeletingPlatform(false);
     }
   };

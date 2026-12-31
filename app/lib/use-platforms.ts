@@ -9,15 +9,24 @@ export async function savePlatforms(platforms: Platform[]): Promise<Platform[]> 
   return data;
 }
 
+async function deleteErrorMessage(response: Response, fallback: string) {
+  try {
+    const data = await response.json();
+    return typeof data?.error === "string" && data.error ? data.error : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function deletePlatform(platformId: string): Promise<void> {
   const response = await fetch(`/api/platforms?platformId=${encodeURIComponent(platformId)}`, { method: "DELETE" });
-  if (!response.ok) throw new Error((await response.json()).error || "Unable to delete platform.");
+  if (!response.ok) throw new Error(await deleteErrorMessage(response, "Unable to delete platform. Please try again."));
 }
 
 export async function deleteInstance(platformId: string, instanceUrl: string): Promise<void> {
   const query = new URLSearchParams({ platformId, instanceUrl });
   const response = await fetch(`/api/platforms?${query}`, { method: "DELETE" });
-  if (!response.ok) throw new Error((await response.json()).error || "Unable to delete instance.");
+  if (!response.ok) throw new Error(await deleteErrorMessage(response, "Unable to delete instance. Please try again."));
 }
 
 export function usePlatforms() {

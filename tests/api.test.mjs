@@ -77,3 +77,44 @@ test("API deletes instances and cascades platform deletion", async () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("API deletion failures return structured retryable errors without leaking database details", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-error-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  let db;
+  const logError = console.error;
+  console.error = () => {};
+  try {
+    const input = { id: "api", name: "API", instances: ["https://one.example.com"] };
+    await POST(new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify([input]) }));
+    db = new DatabaseSync(path.join(directory, "nighthawk.sqlite"));
+    db.exec("CREATE TRIGGER fail_platform_delete BEFORE DELETE ON platforms BEGIN SELECT RAISE(ABORT, 'synthetic platform delete failure'); END");
+    const platformResponse = await DELETE(new Request("http://localhost/api/platforms?platformId=api", { method: "DELETE" }));
+    assert.equal(platformResponse.status, 500);
+    assert.ok((platformResponse.headers.get("content-type") ?? "").includes("application/json"));
+    const platformBody = await platformResponse.json();
+    assert.equal(platformBody.error, "Unable to delete platform. Please try again.");
+    assert.ok(!platformBody.error.includes("synthetic"));
+    assert.equal((await (await GET()).json()).length, 1, "failed deletion keeps the platform");
+    db.exec("DROP TRIGGER fail_platform_delete; CREATE TRIGGER fail_instance_delete BEFORE DELETE ON instances BEGIN SELECT RAISE(ABORT, 'synthetic instance delete failure'); END");
+    const instanceResponse = await DELETE(new Request("http://localhost/api/platforms?platformId=api&instanceUrl=https%3A%2F%2Fone.example.com%2F", { method: "DELETE" }));
+    assert.equal(instanceResponse.status, 500);
+    assert.ok((instanceResponse.headers.get("content-type") ?? "").includes("application/json"));
+    const instanceBody = await instanceResponse.json();
+    assert.equal(instanceBody.error, "Unable to delete instance. Please try again.");
+    assert.ok(!instanceBody.error.includes("synthetic"));
+    assert.equal((await (await GET()).json())[0].instances.length, 1, "failed deletion keeps the instance");
+    db.exec("DROP TRIGGER fail_instance_delete");
+    assert.equal((await DELETE(new Request("http://localhost/api/platforms?platformId=api", { method: "DELETE" }))).status, 204, "deletion can be retried");
+  } finally {
+    console.error = logError;
+    db?.close();
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
