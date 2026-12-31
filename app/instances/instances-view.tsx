@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { deleteInstance, deletePlatform, usePlatforms } from "../lib/use-platforms";
 import { relativeCheckTime } from "../lib/check-time";
 import { uptimeSummary } from "../lib/uptime";
+import { redactUrlQuery } from "../lib/health-url";
 
 import {
   instanceStateHistory, platformStateHistory,
@@ -64,7 +65,7 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
   const instances = platform.instances.map((instance) => ({
     url: instance,
     name: displayInstanceName(instance),
-    healthUrl: platform.healthUrls?.[instance] ?? instance,
+    healthUrl: redactUrlQuery(platform.healthUrls?.[instance] ?? instance),
     history: instanceStateHistory(platform, instance),
     uptime: uptimeSummary(platform.uptime?.[instance], now ?? Date.now()),
   }));

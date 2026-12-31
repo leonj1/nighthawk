@@ -77,3 +77,31 @@ test("API deletes instances and cascades platform deletion", async () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("API redacts health-check query values while the monitor keeps the configured target", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-redact-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  const probes = [];
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async (target) => { probes.push(target); return true; });
+  globalThis.nighthawkMonitor.start = () => {};
+  const instance = "http://127.0.0.1:23333/node-a";
+  const expectedTarget = "http://127.0.0.1:23333/health?token=qa-placeholder";
+  const input = { id: "redact", name: "Redact", instances: [instance], healthUrls: { [instance]: "/health?token=qa-placeholder" } };
+  try {
+    const created = await (await POST(new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify([input]) }))).json();
+    assert.equal(created[0].healthUrls[instance], "http://127.0.0.1:23333/health?token=REDACTED");
+    assert.doesNotMatch(JSON.stringify(created), /qa-placeholder/);
+    const listed = await (await GET()).json();
+    assert.equal(listed[0].healthUrls[instance], "http://127.0.0.1:23333/health?token=REDACTED");
+    assert.doesNotMatch(JSON.stringify(listed), /qa-placeholder/);
+    assert.equal(globalThis.nighthawkMonitor.store.list()[0].healthUrls[instance], expectedTarget);
+    await globalThis.nighthawkMonitor.tick();
+    assert.deepEqual(probes, [expectedTarget]);
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

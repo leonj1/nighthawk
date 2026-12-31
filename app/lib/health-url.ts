@@ -7,3 +7,17 @@ export function healthUrl(instance: string, endpoint = ""): string {
   url.hash = "";
   return url.href;
 }
+
+// Query values may carry credentials, so public responses and rendered links
+// keep parameter names but never expose their values.
+export function redactUrlQuery(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return value.replace(/\?[\s\S]*$/, "?REDACTED");
+  }
+  if (!url.search) return value;
+  for (const key of new Set(url.searchParams.keys())) url.searchParams.set(key, "REDACTED");
+  return url.href;
+}
