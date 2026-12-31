@@ -6,9 +6,18 @@ export async function GET() {
   return Response.json(await getPlatforms(), { headers: { "Cache-Control": "no-store" } });
 }
 
-export async function POST(request: Request) {
+function isAllowedOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin && new URL(origin).host !== request.headers.get("host")) {
+  if (!origin || origin === new URL(request.url).origin) return true;
+  try {
+    return new URL(origin).host === request.headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(request: Request) {
+  if (!isAllowedOrigin(request)) {
     return Response.json({ error: "Invalid origin." }, { status: 403 });
   }
   try {
@@ -23,8 +32,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin && new URL(origin).host !== request.headers.get("host")) {
+  if (!isAllowedOrigin(request)) {
     return Response.json({ error: "Invalid origin." }, { status: 403 });
   }
   const { searchParams } = new URL(request.url);

@@ -7,6 +7,19 @@ import { Monitor } from "../app/lib/server/monitor.ts";
 import { PlatformStore } from "../app/lib/server/storage.ts";
 import { DELETE, GET, POST } from "../app/api/platforms/route.ts";
 
+test("API rejects opaque and foreign origins with the same 403 JSON response", async () => {
+  for (const [handler, init] of [
+    [POST, { method: "POST", body: "[]" }],
+    [DELETE, { method: "DELETE" }],
+  ]) {
+    for (const origin of ["null", "https://foreign.example"]) {
+      const response = await handler(new Request("http://localhost/api/platforms", { ...init, headers: { Origin: origin } }));
+      assert.equal(response.status, 403);
+      assert.deepEqual(await response.json(), { error: "Invalid origin." });
+    }
+  }
+});
+
 test("API creates, imports and lists durable entities with the existing response shape; unsaved writes fail", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;
