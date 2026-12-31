@@ -1288,10 +1288,6 @@ h1 {
 }
 
 @container (max-width: 610px) {
-  .incident-started { display: none; }
-}
-
-@container (max-width: 500px) {
   .incident-table, .incident-table tbody:not([hidden]), .incident-day, .incident-day th { display: block; }
   .incident-table thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
   .incident-row {
