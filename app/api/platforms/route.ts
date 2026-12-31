@@ -31,9 +31,18 @@ export async function DELETE(request: Request) {
   const platformId = searchParams.get("platformId");
   const instanceUrl = searchParams.get("instanceUrl");
   if (!platformId) return Response.json({ error: "Platform ID is required." }, { status: 400 });
-  const deleted = instanceUrl === null
-    ? await deletePlatform(platformId)
-    : await deleteInstance(platformId, instanceUrl);
-  if (!deleted) return Response.json({ error: instanceUrl === null ? "Platform not found." : "Instance not found." }, { status: 404 });
-  return new Response(null, { status: 204 });
+  const deletingPlatform = instanceUrl === null;
+  try {
+    const deleted = instanceUrl === null
+      ? await deletePlatform(platformId)
+      : await deleteInstance(platformId, instanceUrl);
+    if (!deleted) return Response.json({ error: instanceUrl === null ? "Platform not found." : "Instance not found." }, { status: 404 });
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    console.error(`Unable to delete ${deletingPlatform ? "platform" : "instance"}.`, error);
+    return Response.json(
+      { error: deletingPlatform ? "Unable to delete platform. Please try again." : "Unable to delete instance. Please try again." },
+      { status: 500 },
+    );
+  }
 }
