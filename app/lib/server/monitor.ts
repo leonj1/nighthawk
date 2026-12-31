@@ -1,7 +1,7 @@
 import type { Platform } from "../status.ts";
 import { healthUrl } from "../health-url.ts";
 import { probe } from "./probe.ts";
-import { PlatformStore } from "./storage.ts";
+import { PlatformStore, isUsablePlatformId } from "./storage.ts";
 
 const interval = 2_000;
 
@@ -72,7 +72,7 @@ export async function getPlatforms() { await startMonitor(); return monitor().st
 
 export function validatePlatform(value: unknown): Platform {
   const input = value as Platform;
-  if (!input || typeof input.id !== "string" || !input.id || input.id.length > 100 ||
+  if (!input || !isUsablePlatformId(input.id) || input.id.length > 100 ||
       typeof input.name !== "string" || !input.name.trim() || input.name.length > 253 ||
       !Array.isArray(input.instances) || !input.instances.length || input.instances.length > 50) {
     throw new Error("Provide a platform name and 1–50 instances.");
