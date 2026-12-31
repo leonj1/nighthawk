@@ -9,6 +9,17 @@ export async function savePlatforms(platforms: Platform[]): Promise<Platform[]> 
   return data;
 }
 
+export async function addInstance(platformId: string, instance: string, healthPath = ""): Promise<Platform[]> {
+  const response = await fetch("/api/platforms/instances", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ platformId, instance, healthPath }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Unable to add instance.");
+  return data;
+}
+
 export async function deletePlatform(platformId: string): Promise<void> {
   const response = await fetch(`/api/platforms?platformId=${encodeURIComponent(platformId)}`, { method: "DELETE" });
   if (!response.ok) throw new Error((await response.json()).error || "Unable to delete platform.");
