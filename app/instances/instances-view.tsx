@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deleteInstance, deletePlatform, usePlatforms } from "../lib/use-platforms";
 import { relativeCheckTime } from "../lib/check-time";
 import { uptimeSummary } from "../lib/uptime";
@@ -50,7 +50,8 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
   const router = useRouter();
   const { platforms, setPlatforms, error } = usePlatforms();
   const [deleteError, setDeleteError] = useState("");
-  const [deletingUrl, setDeletingUrl] = useState("");
+  const [deletingUrls, setDeletingUrls] = useState<Set<string>>(() => new Set());
+  const deletingUrlsRef = useRef(new Set<string>());
   const [deletingPlatform, setDeletingPlatform] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -79,8 +80,10 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
   });
 
   const removeInstance = async (instanceUrl: string) => {
+    if (deletingUrlsRef.current.has(instanceUrl)) return;
     if (!window.confirm(`Delete instance ${instanceUrl}? This cannot be undone.`)) return;
-    setDeletingUrl(instanceUrl);
+    deletingUrlsRef.current.add(instanceUrl);
+    setDeletingUrls((current) => new Set(current).add(instanceUrl));
     setDeleteError("");
     try {
       await deleteInstance(platform.id, instanceUrl);
@@ -89,7 +92,14 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
         : candidate));
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : "Unable to delete instance.");
-    } finally { setDeletingUrl(""); }
+    } finally {
+      deletingUrlsRef.current.delete(instanceUrl);
+      setDeletingUrls((current) => {
+        const next = new Set(current);
+        next.delete(instanceUrl);
+        return next;
+      });
+    }
   };
 
   const removePlatform = async () => {
@@ -143,8 +153,8 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
                   <h3 title={instance.healthUrl}>{instance.name}</h3>
                   <p className="status-note">{instance.healthUrl}</p>
                   <p className={`instance-uptime platform-uptime--${instance.uptime.meetsTarget === null ? "none" : instance.uptime.meetsTarget ? "ok" : "below"}`}>{instance.uptime.label} {instance.uptime.coverage}{instance.uptime.provisional ? " · provisional" : ""}</p>
-                  <button className="delete-instance-button" disabled={deletingUrl === instance.url} onClick={() => void removeInstance(instance.url)} type="button">
-                    {deletingUrl === instance.url ? "Deleting…" : "Delete instance"}
+                  <button className="delete-instance-button" disabled={deletingUrls.has(instance.url)} onClick={() => void removeInstance(instance.url)} type="button">
+                    {deletingUrls.has(instance.url) ? "Deleting…" : "Delete instance"}
                   </button>
                   <div className="status-stack">
                     {instance.history.map(({ status, timestamp }, index) => (
