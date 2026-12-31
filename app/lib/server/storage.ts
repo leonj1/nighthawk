@@ -146,6 +146,15 @@ export class PlatformStore {
           for (let i = 0; i < platforms.length; i++) this.insert(platforms[i], -i);
           this.db.prepare("INSERT INTO metadata VALUES ('json_import', 'complete')").run();
         }
+        // Seed revision counters for databases created before platform IDs were
+        // tracked across deletion, so a replacement cannot reuse an old revision.
+        for (const row of this.db.prepare("SELECT id, revision FROM platforms").all()) {
+          const remembered = this.db.prepare("SELECT value FROM metadata WHERE key = ?")
+            .get(this.revisionKey(String(row.id)));
+          if (!remembered || Number(remembered.value) < Number(row.revision)) {
+            this.rememberRevision(String(row.id), Number(row.revision));
+          }
+        }
       });
     } catch (error) { this.db.close(); throw error; }
   }
@@ -157,6 +166,25 @@ export class PlatformStore {
   }
 
   close() { this.db.close(); }
+
+  private revisionKey(platformId: string) { return `platform_revision:${platformId}`; }
+
+  private rememberRevision(platformId: string, revision: number) {
+    this.db.prepare(`INSERT INTO metadata(key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(this.revisionKey(platformId), String(revision));
+  }
+
+  private nextRevision(platformId: string) {
+    const remembered = this.db.prepare("SELECT value FROM metadata WHERE key = ?").get(this.revisionKey(platformId));
+    const revision = remembered ? Number(remembered.value) + 1 : 0;
+    this.rememberRevision(platformId, revision);
+    return revision;
+  }
+
+  private incrementRevision(platformId: string, revision: number) {
+    this.db.prepare("UPDATE platforms SET revision = ? WHERE id = ?").run(revision, platformId);
+    this.rememberRevision(platformId, revision);
+  }
 
   private tally(platformId: string, results: { id: string; result: boolean | null }[], checkedAt: string | null) {
     if (checkedAt === null) return;
@@ -187,7 +215,9 @@ export class PlatformStore {
   }
 
   private insert(p: Platform, position: number) {
-    this.db.prepare("INSERT INTO platforms(id, name, created_at, position) VALUES (?, ?, ?, ?)").run(p.id, p.name, p.createdAt ?? null, position);
+    const revision = this.nextRevision(p.id);
+    this.db.prepare("INSERT INTO platforms(id, name, created_at, revision, position) VALUES (?, ?, ?, ?, ?)")
+      .run(p.id, p.name, p.createdAt ?? null, revision, position);
     const instanceIds = new Map<string, string>();
     p.instances.forEach((url, index) => {
       const id = randomUUID(); instanceIds.set(url, id);
@@ -268,7 +298,10 @@ export class PlatformStore {
   deleteInstance(platformId: string, instanceUrl: string): boolean {
     return this.transaction(() => {
       const deleted = this.db.prepare("DELETE FROM instances WHERE platform_id = ? AND url = ?").run(platformId, instanceUrl).changes === 1;
-      if (deleted) this.db.prepare("UPDATE platforms SET revision = revision + 1 WHERE id = ?").run(platformId);
+      if (deleted) {
+        const row = this.db.prepare("SELECT revision FROM platforms WHERE id = ?").get(platformId)!;
+        this.incrementRevision(platformId, Number(row.revision) + 1);
+      }
       return deleted;
     });
   }
@@ -308,7 +341,7 @@ export class PlatformStore {
       const previous = this.db.prepare("SELECT status FROM platform_state_changes WHERE platform_id = ? ORDER BY id DESC LIMIT 1").get(platformId);
       if (previous?.status !== status) this.db.prepare("INSERT INTO platform_state_changes(platform_id, status, timestamp) VALUES (?, ?, ?)").run(platformId, status, checkedAt);
       this.db.prepare("DELETE FROM check_runs WHERE platform_id = ? AND id NOT IN (SELECT id FROM check_runs WHERE platform_id = ? ORDER BY id DESC LIMIT 3)").run(platformId, platformId);
-      this.db.prepare("UPDATE platforms SET revision = revision + 1 WHERE id = ?").run(platformId);
+      this.incrementRevision(platformId, expectedRevision + 1);
       return true;
     });
   }
