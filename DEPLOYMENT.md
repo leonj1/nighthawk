@@ -130,3 +130,13 @@ Monitoring stops when the service stops or is suspended. State transition
 history grows with each change and is not pruned; monitor volume capacity.
 SQLite durability does not replace volume provisioning or backups. The app has
 no authentication; keep it behind your existing access controls.
+
+## Browser framing policy
+
+Next.js sends `Content-Security-Policy: frame-ancestors 'none'` and
+`X-Frame-Options: DENY` on every application response, including `/dashboard`,
+`/instances`, and instance detail pages, so browsers refuse to embed these
+management pages. Keep both headers intact when configuring or replacing the
+external access gateway. If an approved console must embed Nighthawk, update
+the policy in `next.config.ts` to allow only those origins and align the
+gateway's framing policy with it.
