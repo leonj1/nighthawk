@@ -53,6 +53,31 @@ test("API creates, imports and lists durable entities with the existing response
   }
 });
 
+test("API rejects a malformed health URL map without saving the platform", async () => {
+  const directory = mkdtempSync(path.join(process.cwd(), ".api-health-map-test-"));
+  const previous = process.env.NIGHTHAWK_DATA_DIR;
+  process.env.NIGHTHAWK_DATA_DIR = directory;
+  globalThis.nighthawkMonitor = new Monitor(new PlatformStore(directory), async () => false);
+  globalThis.nighthawkMonitor.start = () => {};
+  const request = (input) => new Request("http://localhost/api/platforms", { method: "POST", body: JSON.stringify([input]) });
+  try {
+    const instance = "http://127.0.0.1:11191/qa-health-config";
+    const input = { id: "qa-health", name: "QA Health", instances: [instance] };
+    for (const healthUrls of [["/qa-readiness"], "/qa-readiness", { [instance]: null }, { "https://other.example.com/": "/health" }]) {
+      const response = await POST(request({ ...input, healthUrls }));
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /health/i);
+    }
+    const result = await GET(); globalThis.nighthawkMonitor.stop();
+    assert.deepEqual(await result.json(), []);
+  } finally {
+    globalThis.nighthawkMonitor.stop();
+    globalThis.nighthawkMonitor.store.close(); delete globalThis.nighthawkMonitor;
+    if (previous === undefined) delete process.env.NIGHTHAWK_DATA_DIR; else process.env.NIGHTHAWK_DATA_DIR = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API deletes instances and cascades platform deletion", async () => {
   const directory = mkdtempSync(path.join(process.cwd(), ".api-delete-test-"));
   const previous = process.env.NIGHTHAWK_DATA_DIR;
