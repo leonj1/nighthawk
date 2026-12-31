@@ -13,7 +13,12 @@ export function uptimePercent(sample?: UptimeSample): number | null {
 export function uptimeCoverageDays(sample: UptimeSample, now: number): number {
   const first = Date.parse(sample.firstSampleAt);
   if (!Number.isFinite(first) || !Number.isFinite(now)) return uptimeWindowDays;
-  return Math.max(1, Math.min(uptimeWindowDays, Math.ceil((now - first) / day)));
+  // Count only days that contain a known check. Legacy samples without the
+  // field fall back to their elapsed span instead of counting the full window.
+  if (!Number.isFinite(sample.observedDays)) {
+    return Math.max(1, Math.min(uptimeWindowDays, Math.ceil((now - first) / day)));
+  }
+  return Math.max(1, Math.min(uptimeWindowDays, Math.floor(sample.observedDays)));
 }
 
 export function uptimeSummary(sample: UptimeSample | undefined, now: number) {

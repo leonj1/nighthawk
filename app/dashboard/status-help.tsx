@@ -85,7 +85,7 @@ export function StatusSummary({ platforms }: { platforms: Platform[] }) {
           <p><strong>Unchecked</strong> means there are too few confirmed results to classify the platform.</p>
           <p>Health checks run every 2 seconds. HTTP 2xx responses are healthy. An instance goes offline after two consecutive failed checks and recovers after one successful check.</p>
           <p>Days count from recovery after a full outage, or from when monitoring began if there was no outage.</p>
-          <p>Uptime is the share of checks that succeeded in the last 30 days. Unknown results are not counted. The number beside the percentage shows days of coverage.</p>
+          <p>Uptime is the share of checks that succeeded in the last 30 days. Unknown results are not counted. The number beside the percentage counts days in the window with at least one check.</p>
         </InfoButton>
       </div>
     </div>

@@ -29,8 +29,9 @@ and equal percentages are ordered alphabetically.
 Platforms, instances, the latest three aligned check cycles, state transitions,
 and hourly uptime counts persist in SQLite. Uptime is healthy checks divided by
 known checks over a rolling 30 days, with a 99.5% target. New instances are
-measured only from their first check; the coverage label shows how much of the
-window has data. Unknown results and missed monitoring runs are excluded. Hourly
+measured only from their first check; the coverage label counts how many days
+in the window have at least one known check, so days with no checks do not count
+as coverage. Unknown results and missed monitoring runs are excluded. Hourly
 counts older than 30 days are pruned during check cycles. A bucket crossing the
 window edge is included whole, so the figure can include up to one extra hour.
 The database is
