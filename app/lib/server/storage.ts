@@ -6,6 +6,7 @@ import type { CheckStatus, Platform, InstanceState, PlatformState, UptimeSample 
 import { failureThreshold, instanceStateHistory, instanceStatus, platformStateHistory, platformStatus } from "../status.ts";
 import { healthUrl } from "../health-url.ts";
 import { dataDirectory } from "../../../scripts/data-directory.mjs";
+import { InputError } from "./input-error.ts";
 export { dataDirectory } from "../../../scripts/data-directory.mjs";
 
 const schema = `
@@ -254,7 +255,7 @@ export class PlatformStore {
     this.transaction(() => {
       for (const p of platforms) {
         if (this.db.prepare("SELECT 1 FROM platforms WHERE id = ? OR name = ?").get(p.id, p.name)) continue;
-        if (Number(this.db.prepare("SELECT COUNT(*) AS count FROM platforms").get()!.count) >= 100) throw new Error("The limit is 100 platforms.");
+        if (Number(this.db.prepare("SELECT COUNT(*) AS count FROM platforms").get()!.count) >= 100) throw new InputError("The limit is 100 platforms.");
         const position = Number(this.db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS position FROM platforms").get()!.position);
         this.insert(p, position);
       }
