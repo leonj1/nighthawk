@@ -39,9 +39,19 @@ test("API creates, imports and lists durable entities with the existing response
     assert.equal((await duplicate.json()).length, 1);
     db = new DatabaseSync(path.join(directory, "nighthawk.sqlite"));
     db.exec("CREATE TRIGGER fail_api BEFORE INSERT ON platforms BEGIN SELECT RAISE(ABORT, 'write rejected'); END");
-    const failed = await POST(request([{ ...input, id: "new", name: "New" }]));
-    assert.equal(failed.status, 400);
-    assert.match((await failed.json()).error, /write rejected/);
+    const logged = [];
+    const originalConsoleError = console.error;
+    console.error = (...args) => { logged.push(args); };
+    let failed;
+    try {
+      failed = await POST(request([{ ...input, id: "new", name: "New" }]));
+    } finally {
+      console.error = originalConsoleError;
+    }
+    assert.equal(failed.status, 500);
+    assert.deepEqual(await failed.json(), { error: "Unable to save platforms." });
+    assert.equal(logged.length, 1);
+    assert.match(String(logged[0][1]), /write rejected/);
     assert.equal(globalThis.nighthawkMonitor.store.list().length, 1);
   } finally {
     globalThis.nighthawkMonitor.stop();

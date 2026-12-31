@@ -1,5 +1,6 @@
 import type { Platform } from "../status.ts";
 import { healthUrl } from "../health-url.ts";
+import { InputError } from "./input-error.ts";
 import { probe } from "./probe.ts";
 import { PlatformStore } from "./storage.ts";
 
@@ -75,17 +76,19 @@ export function validatePlatform(value: unknown): Platform {
   if (!input || typeof input.id !== "string" || !input.id || input.id.length > 100 ||
       typeof input.name !== "string" || !input.name.trim() || input.name.length > 253 ||
       !Array.isArray(input.instances) || !input.instances.length || input.instances.length > 50) {
-    throw new Error("Provide a platform name and 1–50 instances.");
+    throw new InputError("Provide a platform name and 1–50 instances.");
   }
   const instances = input.instances.map((instance) => {
-    if (typeof instance !== "string" || instance.length > 2048) throw new Error("Invalid instance URL.");
-    return healthUrl(instance);
+    if (typeof instance !== "string" || instance.length > 2048) throw new InputError("Invalid instance URL.");
+    try { return healthUrl(instance); }
+    catch (error) { throw new InputError(error instanceof Error ? error.message : "Invalid instance URL."); }
   });
-  if (new Set(instances).size !== instances.length) throw new Error("Each instance URL must be unique.");
+  if (new Set(instances).size !== instances.length) throw new InputError("Each instance URL must be unique.");
   const healthUrls = Object.fromEntries(instances.map((instance, index) => {
     const endpoint = input.healthUrls?.[input.instances[index]] ?? "";
-    if (typeof endpoint !== "string" || endpoint.length > 2048) throw new Error("Invalid health-check URL.");
-    return [instance, healthUrl(instance, endpoint)];
+    if (typeof endpoint !== "string" || endpoint.length > 2048) throw new InputError("Invalid health-check URL.");
+    try { return [instance, healthUrl(instance, endpoint)]; }
+    catch (error) { throw new InputError(error instanceof Error ? error.message : "Invalid health-check URL."); }
   }));
   const createdAt = new Date().toISOString();
   return {

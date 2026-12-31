@@ -1,3 +1,4 @@
+import { InputError } from "../../lib/server/input-error.ts";
 import { addPlatforms, deleteInstance, deletePlatform, getPlatforms } from "../../lib/server/monitor.ts";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,12 +14,16 @@ export async function POST(request: Request) {
   }
   try {
     const body = await request.text();
-    if (body.length > 200_000) throw new Error("Request too large.");
-    const inputs = JSON.parse(body);
-    if (!Array.isArray(inputs) || inputs.length > 100) throw new Error("Invalid platforms.");
+    if (body.length > 200_000) throw new InputError("Request too large.");
+    let inputs: unknown;
+    try { inputs = JSON.parse(body); }
+    catch { throw new InputError("Invalid platforms."); }
+    if (!Array.isArray(inputs) || inputs.length > 100) throw new InputError("Invalid platforms.");
     return Response.json(await addPlatforms(inputs));
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Unable to save platforms." }, { status: 400 });
+    if (error instanceof InputError) return Response.json({ error: error.message }, { status: 400 });
+    console.error("Unable to save platforms.", error);
+    return Response.json({ error: "Unable to save platforms." }, { status: 500 });
   }
 }
 
