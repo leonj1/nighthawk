@@ -85,7 +85,7 @@ function PlatformCard({ platform, now }: { platform: Platform; now: number }) {
 }
 
 export default function Dashboard() {
-  const { platforms: createdPlatforms, setPlatforms: setCreatedPlatforms, error } = usePlatforms();
+  const { platforms: createdPlatforms, setPlatforms: setCreatedPlatforms, error, importError } = usePlatforms();
   const [healthPaths, setHealthPaths] = useState([""]);
   const [saving, setSaving] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -239,6 +239,7 @@ export default function Dashboard() {
               </select>
             </div>
           </div>
+          {importError ? <p className="status-note" role="status">{importError}</p> : null}
           {error ? <p className="form-error" role="alert">{error}</p> : null}
           {filter && !platforms.length && !error ? (
             <p className="platform-filter-empty" role="status">No platforms match your search.</p>
