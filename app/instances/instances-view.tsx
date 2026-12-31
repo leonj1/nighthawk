@@ -23,14 +23,6 @@ function defaultPlatformName(platformId?: string) {
   return match ? `Platform ${match[1]}` : "Platform";
 }
 
-function displayInstanceName(instance: string) {
-  try {
-    return new URL(instance).hostname;
-  } catch {
-    return instance;
-  }
-}
-
 // Platform history tracks availability even when some instances are offline.
 const historyLabels = { healthy: "Online", critical: "Offline", warning: "Offline", unknown: "Unchecked" };
 
@@ -63,7 +55,6 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
     ?? { id: platformId ?? "", name: defaultPlatformName(platformId), instances: [] };
   const instances = platform.instances.map((instance) => ({
     url: instance,
-    name: displayInstanceName(instance),
     healthUrl: platform.healthUrls?.[instance] ?? instance,
     history: instanceStateHistory(platform, instance),
     uptime: uptimeSummary(platform.uptime?.[instance], now ?? Date.now()),
@@ -139,11 +130,18 @@ export default function InstancesView({ platformId }: InstancesViewProps) {
           <div className="instances-overview">
             <div className="instance-columns">
               {instances.map((instance, instanceIndex) => (
-                <article className="instance-column" key={`${instance.name}-${instanceIndex}`}>
-                  <h3 title={instance.healthUrl}>{instance.name}</h3>
-                  <p className="status-note">{instance.healthUrl}</p>
+                <article className="instance-column" key={`${instance.url}-${instanceIndex}`}>
+                  <h3 title={instance.url}>{instance.url}</h3>
+                  <p className="status-note">Health check: {instance.healthUrl}</p>
                   <p className={`instance-uptime platform-uptime--${instance.uptime.meetsTarget === null ? "none" : instance.uptime.meetsTarget ? "ok" : "below"}`}>{instance.uptime.label} {instance.uptime.coverage}{instance.uptime.provisional ? " · provisional" : ""}</p>
-                  <button className="delete-instance-button" disabled={deletingUrl === instance.url} onClick={() => void removeInstance(instance.url)} type="button">
+                  <button
+                    aria-label={deletingUrl === instance.url ? `Deleting ${instance.url}` : `Delete instance ${instance.url}`}
+                    className="delete-instance-button"
+                    disabled={deletingUrl === instance.url}
+                    onClick={() => void removeInstance(instance.url)}
+                    title={`Delete instance ${instance.url}`}
+                    type="button"
+                  >
                     {deletingUrl === instance.url ? "Deleting…" : "Delete instance"}
                   </button>
                   <div className="status-stack">

@@ -879,10 +879,12 @@ h1 {
 }
 
 .instance-column h3 {
-  font-size: 32px;
+  font-size: 24px;
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.25;
   margin: 0 0 18px 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .events-page {
