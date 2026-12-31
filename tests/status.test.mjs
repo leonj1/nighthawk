@@ -167,3 +167,35 @@ test("saved confirmed checks preserve historical status when earlier raw checks 
   assert.equal(platformStatus(data, 1), "critical");
   assert.equal(dashboardStatus(data), "warning");
 });
+
+test("removing an instance does not create a platform recovery from another instance's isolated failure", () => {
+  const data = {
+    id: "test", name: "test.example.com", instances: ["a"],
+    checks: { a: [true, false, false] },
+    checkStatuses: { a: ["healthy", "critical", "unknown"] },
+    checkTimes: ["2026-09-30T00:00:30.000Z", "2026-09-30T00:00:20.000Z", "2026-09-30T00:00:10.000Z"],
+    createdAt: "2026-09-30T00:00:00.000Z",
+    platformStateHistory: [
+      { status: "healthy", timestamp: "2026-09-30T00:00:10.000Z" },
+      { status: "unknown", timestamp: "2026-09-30T00:00:00.000Z" },
+    ],
+  };
+  assert.equal(platformStatus(data, 1), "critical");
+  assert.equal(dashboardStatus(data), "healthy");
+});
+
+test("persisted platform history still reports a genuine recent recovery", () => {
+  const data = {
+    id: "test", name: "test.example.com", instances: ["a"],
+    checks: { a: [true, false, false] },
+    checkStatuses: { a: ["healthy", "critical", "unknown"] },
+    checkTimes: ["2026-09-30T00:00:30.000Z", "2026-09-30T00:00:20.000Z", "2026-09-30T00:00:10.000Z"],
+    createdAt: "2026-09-30T00:00:00.000Z",
+    platformStateHistory: [
+      { status: "healthy", timestamp: "2026-09-30T00:00:30.000Z" },
+      { status: "critical", timestamp: "2026-09-30T00:00:20.000Z" },
+      { status: "unknown", timestamp: "2026-09-30T00:00:00.000Z" },
+    ],
+  };
+  assert.equal(dashboardStatus(data), "warning");
+});

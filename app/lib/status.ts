@@ -112,10 +112,29 @@ function dashboardHealth(platform: Platform) {
   return { health, online: counts.healthy, unchecked: counts.unknown };
 }
 
+// Persisted platform transitions were recorded while every instance still
+// existed. Reading them keeps a removed instance's historical availability
+// from retroactively turning another instance's partial failure into an outage.
+function historicalPlatformStatus(platform: Platform, index: number): CheckStatus {
+  const history = platform.platformStateHistory;
+  const time = platform.checkTimes?.[index];
+  if (!history?.length || !time) return platformStatus(platform, index);
+  const checkTime = Date.parse(time);
+  if (!Number.isFinite(checkTime)) return platformStatus(platform, index);
+  let status: CheckStatus | undefined;
+  for (let entry = history.length - 1; entry >= 0; entry--) {
+    const started = history[entry].timestamp === null ? NaN : Date.parse(history[entry].timestamp);
+    if (!Number.isFinite(started) || started <= checkTime) status = history[entry].status;
+  }
+  return status ?? platformStatus(platform, index);
+}
+
 export function dashboardDetails(platform: Platform) {
   const { health, online, unchecked } = dashboardHealth(platform);
-  const recovered = health === "healthy" && checkHistoryIndices.some(
-    (index) => index > 0 && platformStatus(platform, index) === "critical",
+  const recordedOutage = !platform.platformStateHistory?.length ||
+    platform.platformStateHistory.some(({ status }) => status === "critical");
+  const recovered = health === "healthy" && recordedOutage && checkHistoryIndices.some(
+    (index) => index > 0 && historicalPlatformStatus(platform, index) === "critical",
   );
   const status: DashboardStatus = recovered ? "warning" : health;
   return { status, online, unchecked };

@@ -523,3 +523,20 @@ test("the injected monitor clock places hourly buckets and a timeout adds a fail
   assert.equal(store.list(dayAt(1))[0].uptime[url].samples, 5);
   assert.equal(store.list(dayAt(1))[0].uptime[url].good, 2);
 });
+
+test("deleting an instance that kept a platform available does not show a false recovery", (t) => {
+  const f = fixture(t); const store = f.open();
+  store.add([platform("p", [url, second])]);
+  cycle(store, { [url]: false, [second]: true }, 10);
+  cycle(store, { [url]: false, [second]: true }, 20);
+  cycle(store, { [url]: true, [second]: true }, 30);
+  const before = store.list()[0];
+  assert.equal(platformStatus(before), "healthy");
+  assert.equal(dashboardStatus(before), "healthy");
+  assert.deepEqual(before.platformStateHistory.map(({ status }) => status), ["healthy", "unknown"]);
+  assert.equal(store.deleteInstance("p", second), true);
+  const after = store.list()[0];
+  assert.equal(platformStatus(after), "healthy");
+  assert.equal(dashboardStatus(after), "healthy");
+  assert.deepEqual(after.platformStateHistory.map(({ status }) => status), ["healthy", "unknown"]);
+});
