@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { CheckStatus, Platform, InstanceState, PlatformState, UptimeSample } from "../status.ts";
 import { failureThreshold, instanceStateHistory, instanceStatus, platformStateHistory, platformStatus } from "../status.ts";
 import { healthUrl } from "../health-url.ts";
-import { dataDirectory } from "../../../scripts/data-directory.mjs";
+import { dataDirectory, ensurePrivateFile, protectSqliteFiles, restrictFilePermissions, withPrivateUmask } from "../../../scripts/data-directory.mjs";
 export { dataDirectory } from "../../../scripts/data-directory.mjs";
 
 const schema = `
@@ -115,9 +115,10 @@ export class PlatformStore {
   constructor(directory = dataDirectory()) {
     this.filename = path.join(directory, "nighthawk.sqlite");
     mkdirSync(directory, { recursive: true });
-    this.db = new DatabaseSync(this.filename);
+    ensurePrivateFile(this.filename);
+    this.db = withPrivateUmask(() => new DatabaseSync(this.filename));
     try {
-      this.db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 1000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+      withPrivateUmask(() => this.db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 1000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;"));
       this.transaction(() => {
         const version = Number(this.db.prepare("PRAGMA user_version").get()!.user_version);
         if (version > 3) throw new Error(`Unsupported SQLite schema version ${version}.`);
@@ -147,13 +148,16 @@ export class PlatformStore {
           this.db.prepare("INSERT INTO metadata VALUES ('json_import', 'complete')").run();
         }
       });
+      protectSqliteFiles(this.filename);
     } catch (error) { this.db.close(); throw error; }
   }
 
   private transaction<T>(work: () => T, write = true): T {
-    this.db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
-    try { const result = work(); this.db.exec("COMMIT"); return result; }
-    catch (error) { this.db.exec("ROLLBACK"); throw error; }
+    return withPrivateUmask(() => {
+      this.db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
+      try { const result = work(); this.db.exec("COMMIT"); return result; }
+      catch (error) { this.db.exec("ROLLBACK"); throw error; }
+    });
   }
 
   close() { this.db.close(); }
@@ -314,5 +318,9 @@ export class PlatformStore {
   }
 
   // VACUUM INTO takes a consistent snapshot, including committed WAL contents.
-  backup(destination: string) { this.db.prepare("VACUUM INTO ?").run(destination); }
+  backup(destination: string) {
+    const target = path.resolve(destination);
+    withPrivateUmask(() => this.db.prepare("VACUUM INTO ?").run(target));
+    restrictFilePermissions(target);
+  }
 }
